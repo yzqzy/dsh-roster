@@ -434,13 +434,33 @@ function firstDiffLine(expected, actual) {
   return 1;
 }
 
-/** 同目录临时文件 + rename 的原子写。 */
+/** 同目录临时文件 + rename 的原子写（Windows 重试见内注释，与 index.js 的 writeAtomic 一致）。 */
 async function writeAtomic(filePath, text) {
   const dir = path.dirname(filePath);
   await fs.promises.mkdir(dir, { recursive: true });
   const tmp = path.join(dir, `.${path.basename(filePath)}.${process.pid}.${Date.now()}.tmp`);
   await fs.promises.writeFile(tmp, text, 'utf8');
-  await fs.promises.rename(tmp, filePath);
+  // rename 失败一律清掉 tmp 再抛原错误，不在目录里留隐藏 .tmp；
+  // Windows 上目标文件可能被 HMR / 杀软等短暂占用，rename 会抛 EPERM / EACCES / EBUSY：
+  // 仅 win32 且为这些错误码时按 100ms 递增间隔重试（最多 5 次），仍保持 rename 原子写。
+  try {
+    if (process.platform === 'win32') {
+      const RETRYABLE = new Set(['EPERM', 'EACCES', 'EBUSY']);
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          await fs.promises.rename(tmp, filePath);
+          return;
+        } catch (err) {
+          if (!RETRYABLE.has(err?.code) || attempt >= 5) throw err;
+          await new Promise(resolve => setTimeout(resolve, 100 * (attempt + 1)));
+        }
+      }
+    }
+    await fs.promises.rename(tmp, filePath);
+  } catch (err) {
+    await fs.promises.rm(tmp, { force: true }).catch(() => {});
+    throw err;
+  }
 }
 
 async function genMain(opts) {

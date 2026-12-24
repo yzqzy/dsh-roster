@@ -6,13 +6,13 @@ description: "One roster.json, many session presets: role tables with default mo
 
 English | [中文](README.zh.md)
 
-> **Status: in development.** Until the first release, install from a local checkout.
-
 ## Summary
 
 A *plan* (stored as a roster in `roster.json`) is a table of roles for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) delegation: which `delegate_*` tools a lead has, what each role does, whether it writes files, and which provider / model / reasoning effort it presets by default (the three are optional as a group). `dsh-roster` turns one `roster.json` into as many session presets as you have plans, and gives you the **Role orchestration** page in the left sidebar to edit them.
 
 Presets cannot be generated at runtime: the DSH loader copies `insert` entries literally and never evaluates `!!js` inside them. So `dsh-roster` generates the patch **before boot** — `roster.json` → `gen` → `cordis.patch.yml` → restart — and the console's **Apply** button runs that last step after a preflight check and a single confirmation.
+
+This tool targets authors who ship their own bundle or app directory: the generator writes the patch into your bundle; it does not create a bundle for you.
 
 ## Table of Contents
 
@@ -35,11 +35,13 @@ Presets cannot be generated at runtime: the DSH loader copies `insert` entries l
 
 ## Quick start
 
-Requirements: DSH `0.3.0-rc.4` or a later `0.3.0-rc.*`; Node 24 (ships with DSH). No build step, no third-party dependencies.
+Requirements: DSH `^0.3.0-rc.4` (see `engines.dsh` in package.json); Node 24 (ships with DSH). No build step, no third-party dependencies. Works on macOS, Linux and Windows.
 
-1. Install the bundle into your profile (from a local checkout until the first release):
+1. Install the bundle into your profile:
 
    ```bash
+   dsh plugin --profile <profile> add @yzqzy/dsh-roster
+   # or, from a local checkout:
    dsh plugin --profile <profile> add /path/to/dsh-roster
    ```
 
@@ -54,9 +56,11 @@ Requirements: DSH `0.3.0-rc.4` or a later `0.3.0-rc.*`; Node 24 (ships with DSH)
        rosterPath: /abs/path/roster.json
        templatePath: /abs/path/cordis.template.yml
        patchPath: /abs/path/cordis.patch.yml
-       restartCommand: bash bin/dsh-workbench stop && bash bin/dsh-workbench start   # optional
+       restartCommand: npm run restart   # optional
        appliedMarkerPath: /abs/path/dsh-roster-applied.json   # optional, defaults to the OS temp dir
    ```
+
+   The command runs through your shell and must restart the **entire DSH host** serving this profile — not just this plugin — using whatever command works on your system.
 
    Relative paths resolve against the profile directory; absolute paths are kept as-is. The plugin has zero dependencies and declares no Config schema — `resolveConfig` validates by hand (non-strings fall back to defaults). Without `restartCommand` the console still saves and generates, but **Apply** is disabled.
 
@@ -79,7 +83,7 @@ Requirements: DSH `0.3.0-rc.4` or a later `0.3.0-rc.*`; Node 24 (ships with DSH)
   "rosters": [
     {
       "id": "roster",
-      "name": "Workbench",
+      "name": "Division of labor",
       "order": 1,
       "roles": [
         { "name": "planner", "description": "plan, options, acceptance criteria", "writes": false,
@@ -168,7 +172,7 @@ Across all routes: non-owner → `403`; non-POST → `405`; a thrown handler err
 
 ## First run
 
-The fresh-app-directory path: `dsh plugin add` installs the plugin → run `dsh-roster init` in the app directory (or open **Role orchestration** and press **Initialize files** in the empty state — the button is exactly `dsh-roster init`) → edit `cordis.template.yml`: the template ships with no providers, so add yours to the main section (for a dedicated child preset, mount the `child.yml` block in the main section and set the top-level `childPreset` in roster.json) → generate (`npx dsh-roster gen`; bundles like the workbench usually wire it as `npm run gen`) → restart DSH. Then open **Role orchestration** for day-to-day edits.
+The fresh-app-directory path: `dsh plugin add` installs the plugin → run `dsh-roster init` in the app directory (or open **Role orchestration** and press **Initialize files** in the empty state — the button is exactly `dsh-roster init`) → edit `cordis.template.yml`: the template ships with no providers, so add yours to the main section (for a dedicated child preset, mount the `child.yml` block in the main section and set the top-level `childPreset` in roster.json) → generate (`npx dsh-roster gen`; a bundle usually wires it as `npm run gen`) → restart DSH. Then open **Role orchestration** for day-to-day edits.
 
 On a standalone install without a `roster.json` the console starts empty with **Create from sample**, **New plan** and **Initialize files**. **Create from sample** loads the built-in sample plan — five roles, structure only, every provider / model / effort left blank. The three fields are optional as a group, so the sample saves as-is: a role left blank presets no model, and the lead picks one per call. Two suggestions when you do fill them in: give the reviewer a model from a different family than the coder's — it sees problems the writer cannot see itself; and the lead can pass provider / model / effort per call to upgrade a role (say, the coder) temporarily. **Save** writes `roster.json` and regenerates the patch only once validation passes.
 
@@ -218,12 +222,19 @@ Invalid input (bad `id`, `name` or `childPreset`, duplicate plan id or role name
 
 ## Compatibility and limitations
 
-Verified against DSH `0.3.0-rc.4` source:
+Verified against DSH `0.3.0-rc.4` source; the package declares `engines.dsh: ^0.3.0-rc.4` as its supported range:
 
 - Nested `!!js` inside a preset's plugin config is evaluated when the child plugin activates, so templates may keep their existing expressions.
 - `insert` must be a literal entry list; the generator emits plain YAML for that reason.
 - `modelSelection: true` reads a per-call route first and the Host default route otherwise; the roster value is the default.
 - HMR watches patch files, not files read by expressions, so editing `roster.json` never hot-applies — only `gen` plus a restart does.
+
+Platform notes:
+
+- The plugin and the generator are pure Node / browser code and run on macOS, Linux and Windows.
+- Generated presets enable `tool-bash` on POSIX and `tool-pwsh` on Windows.
+- `restartCommand` runs through the platform shell — use whatever command your shell can execute.
+- Writing the patch file retries around Windows file locks: the atomic temp-file + rename backs off and retries `EPERM` / `EACCES` / `EBUSY` on `win32`.
 
 Known limits:
 

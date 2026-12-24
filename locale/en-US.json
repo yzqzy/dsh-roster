@@ -71,7 +71,7 @@
   "apply.cancel": "Cancel",
   "apply.confirm": "Restart now",
   "apply.restarting": "Restarting…",
-  "apply.timeout": "Timed out — check npm run status in a terminal",
+  "apply.timeout": "Timed out — check that the DSH host restarted, then retry",
   "apply.retry": "Retry",
   "apply.preflightFailed": "Preflight failed",
   "apply.appliedPrefix": "Applied at",

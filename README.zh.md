@@ -6,13 +6,13 @@ description: "一份 roster.json，多个会话模式：为 DSH 委派工具提�
 
 [English](README.md) | 中文
 
-> **状态：开发中。** 首个版本发布前，请从本地检出安装。
-
 ## 概述
 
 *方案*（在 `roster.json` 里存为 roster）是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）委派用的角色表：lead 有哪些 `delegate_*` 工具、每个角色做什么、是否可写文件、默认预设哪个 provider / model / reasoning effort（三者整体可选）。`dsh-roster` 把一份 `roster.json` 变成与方案数量相同的会话模式（preset），并在左侧菜单提供「角色编排」页面来编辑。
 
 preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，不会求值其中的 `!!js`。所以 `dsh-roster` 在**启动前**生成 patch——`roster.json` → `gen` → `cordis.patch.yml` → 重启——控制台的「应用」按钮做的只是最后这一步：先预检，再确认一次。
+
+本工具面向自带 bundle / 应用目录的作者：生成器把 patch 写进你的 bundle；它自己不会创建 bundle。
 
 ## 目录
 
@@ -35,11 +35,13 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
 
 ## 快速开始
 
-要求：DSH `0.3.0-rc.4` 或更新的 `0.3.0-rc.*`；Node 24（随 DSH 自带）。无构建步骤，无第三方依赖。
+要求：DSH `^0.3.0-rc.4`（见 package.json 的 `engines.dsh`）；Node 24（随 DSH 自带）。无构建步骤，无第三方依赖。macOS、Linux、Windows 均可用。
 
-1. 把 bundle 装进 profile（首个版本发布前从本地检出装）：
+1. 把 bundle 装进 profile：
 
    ```bash
+   dsh plugin --profile <profile> add @yzqzy/dsh-roster
+   # 或从本地检出：
    dsh plugin --profile <profile> add /path/to/dsh-roster
    ```
 
@@ -54,9 +56,11 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
        rosterPath: /abs/path/roster.json
        templatePath: /abs/path/cordis.template.yml
        patchPath: /abs/path/cordis.patch.yml
-       restartCommand: bash bin/dsh-workbench stop && bash bin/dsh-workbench start   # 可选
+       restartCommand: npm run restart   # 可选
        appliedMarkerPath: /abs/path/dsh-roster-applied.json   # 可选，缺省落系统临时目录
    ```
+
+   该命令通过你的 shell 执行，须能重启服务本 profile 的**整个 DSH 宿主**（不只是本插件），用你系统上能跑的命令。
 
    相对路径相对 profile 目录解析，绝对路径原样保留。插件零依赖、不声明 Config schema，由 `resolveConfig` 手工校验（非字符串按缺省处理）。没有 `restartCommand` 时控制台仍可保存和生成，但「应用」不可点。
 
@@ -168,7 +172,7 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 
 ## 首次使用
 
-全新应用目录的路径：`dsh plugin add` 装好插件 → 在应用目录跑 `dsh-roster init`（或打开「角色编排」，点空态的「初始化文件」按钮——它就是 `dsh-roster init`）→ 编辑 `cordis.template.yml`：模板不带任何 provider，把你的 providers 补进主段（需要专用子级时，把 `child.yml` 的块挂进主段并在 roster.json 顶层写 `childPreset`）→ 生成（`npx dsh-roster gen`，工作台等 bundle 里常配成 `npm run gen`）→ 重启 DSH。之后在左侧菜单打开「角色编排」日常编辑。
+全新应用目录的路径：`dsh plugin add` 装好插件 → 在应用目录跑 `dsh-roster init`（或打开「角色编排」，点空态的「初始化文件」按钮——它就是 `dsh-roster init`）→ 编辑 `cordis.template.yml`：模板不带任何 provider，把你的 providers 补进主段（需要专用子级时，把 `child.yml` 的块挂进主段并在 roster.json 顶层写 `childPreset`）→ 生成（`npx dsh-roster gen`，bundle 里通常配成 `npm run gen`）→ 重启 DSH。之后在左侧菜单打开「角色编排」日常编辑。
 
 独立安装还没有 `roster.json` 时，控制台空态提供「从示例创建 / 新建方案 / 初始化文件」。「从示例创建」会载入内置示例方案——五个角色、只含结构，provider / model / effort 全部留空。三个字段整体可选，示例可以直接保存：留空的角色不预设模型，由 lead 每次调用现场挑。填充时两个建议：reviewer 用与 writer 不同家族的模型，看得见 writer 自己看不见的问题；lead 也可以在调用里传 provider / model / effort 临时升级某个角色（比如 coder）。「保存」通过校验后才写 `roster.json` 并重新生成 patch。
 
@@ -218,12 +222,19 @@ node gen.mjs --help
 
 ## 兼容性与限制
 
-已对照 DSH `0.3.0-rc.4` 源码核实：
+已对照 DSH `0.3.0-rc.4` 源码核实；包内声明的支持范围是 `engines.dsh: ^0.3.0-rc.4`：
 
 - preset 插件 config 里嵌套的 `!!js` 在子插件激活时求值，模板可以保留现有表达式。
 - `insert` 必须是字面条目列表，所以生成器输出纯 YAML。
 - `modelSelection: true` 先读调用传入的路由，没有才用 Host 默认路由；roster 里的值是默认。
 - HMR 监听的是 patch 文件，不是表达式读取的文件，所以改 `roster.json` 不会热生效——只有 `gen` 加重启才会。
+
+平台说明：
+
+- 插件与生成器是纯 Node / 浏览器代码，macOS、Linux、Windows 均可用。
+- 生成的 preset 在 POSIX 启用 `tool-bash`，在 Windows 启用 `tool-pwsh`。
+- `restartCommand` 走平台 shell，用你系统上 shell 能执行的命令。
+- 写 patch 文件在 Windows 上对文件锁有重试：原子写入的临时文件 + rename 在 `win32` 对 `EPERM` / `EACCES` / `EBUSY` 短退避重试。
 
 已知限制：
 
