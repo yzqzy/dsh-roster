@@ -1,0 +1,4 @@
+- insert:
+    - id: roster
+      name: '@yzqzy/dsh-roster'
+      config: {}

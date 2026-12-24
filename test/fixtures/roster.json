@@ -1,0 +1,62 @@
+{
+  "default": "roster",
+  "childPreset": "roster-child",
+  "rosters": [
+    {
+      "id": "roster",
+      "name": "分工模式",
+      "order": 1,
+      "roles": [
+        {
+          "name": "planner",
+          "description": "plan, options, acceptance criteria",
+          "writes": false,
+          "provider": "glm",
+          "model": "glm-5.4",
+          "reasoningEffort": "high"
+        },
+        {
+          "name": "researcher",
+          "description": "codebase, deps, logs, web",
+          "writes": false,
+          "provider": "opencode-go",
+          "model": "deepseek-v4.1-flash",
+          "reasoningEffort": "low"
+        },
+        {
+          "name": "reviewer",
+          "description": "independent review",
+          "writes": false,
+          "provider": "opencode-go",
+          "model": "deepseek-v4-pro",
+          "reasoningEffort": "high"
+        },
+        {
+          "name": "coder",
+          "description": "implementation, fixes, refactors (the only code writer)",
+          "writes": true,
+          "provider": "glm",
+          "model": "glm-5.3-flash",
+          "reasoningEffort": "high"
+        },
+        {
+          "name": "polish",
+          "description": "wording-only prose edits.",
+          "writes": true,
+          "provider": "opencode-go",
+          "model": "kimi-k3.1-pro",
+          "reasoningEffort": "max"
+        }
+      ],
+      "leadRules": [
+        "Split only for independent reasoning, a second opinion, disjoint heavy reads, or a write boundary. One line = one decision it changes; don't ask whether to split.",
+        "Every delegate_* runs in the background and returns; its result arrives as a notice. Reuse an idle subagent with send_message. Use workflow only for multi-file sweeps; delegate_* for one or two delegations.",
+        "Task cards are self-contained: goal, input/write paths, acceptance + checks, budget (<=6 checks, <=3 batched reads unless specified), stop conditions, and the answer contract. Subagents start empty.",
+        "Readers/reviewers may run in parallel; writers only with disjoint write_scopes or their own worktrees (you merge). Never let writers overlap; never edit files while a coder runs.",
+        "Gate writers: run git diff --name-only <base>..HEAD (or git status --short) against write_scopes and run the checks yourself; out-of-scope changes go back. Use delegate_reviewer (never the writer) for diffs > ~80 lines or config/scripts/credentials; review small diffs yourself. Merge only after the gate.",
+        "Team mode: when on, claim/complete shared tasks with write_scopes, wake owners with send_message, and wait for required teammates before the final answer."
+      ],
+      "planMode": true
+    }
+  ]
+}

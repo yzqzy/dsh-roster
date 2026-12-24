@@ -6,11 +6,11 @@ description: "One roster.json, many session presets: role tables with default mo
 
 English | [中文](README.zh.md)
 
-> **Status: in development.** This README describes the target behavior of the first release. The generator and the console plugin are being built; until then, install from a local checkout.
+> **Status: in development.** Until the first release, install from a local checkout.
 
 ## Summary
 
-A *roster* is a table of roles for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) delegation: which `delegate_*` tools a lead has, what each role does, whether it writes files, and which provider / model / reasoning effort it uses by default. `dsh-roster` turns one `roster.json` into as many session presets as you have rosters, and gives you a page in the left sidebar to edit the table.
+A *plan* (stored as a roster in `roster.json`) is a table of roles for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) delegation: which `delegate_*` tools a lead has, what each role does, whether it writes files, and which provider / model / reasoning effort it presets by default (the three are optional as a group). `dsh-roster` turns one `roster.json` into as many session presets as you have plans, and gives you the **Role orchestration** page in the left sidebar to edit them.
 
 Presets cannot be generated at runtime: the DSH loader copies `insert` entries literally and never evaluates `!!js` inside them. So `dsh-roster` generates the patch **before boot** — `roster.json` → `gen` → `cordis.patch.yml` → restart — and the console's **Apply** button runs that last step after a preflight check and a single confirmation.
 
@@ -19,16 +19,19 @@ Presets cannot be generated at runtime: the DSH loader copies `insert` entries l
 - [How it works](#how-it-works)
 - [Quick start](#quick-start)
 - [Roster file](#roster-file)
+- [Template](#template)
+- [HTTP API](#http-api)
+- [First run](#first-run)
 - [Console](#console)
 - [CLI](#cli)
 - [Compatibility and limitations](#compatibility-and-limitations)
 
 ## How it works
 
-1. `roster.json` is the single source of truth for roles and their default models.
-2. `dsh-roster gen` fills a template patch with one main preset per roster — persona, one `delegate_<role>` slot per role with `modelSelection: true` and default `agentOptions` — and writes the bundle's `cordis.patch.yml`. `--check` regenerates in memory and fails when the file on disk has drifted.
-3. After a restart every preset is registered. **Switching rosters is just starting a session in another preset — no restart.** Only structural edits (adding or removing rosters or roles, changing a persona) need `gen` plus a restart. Day-to-day model changes do not: every slot has `modelSelection: true`, so the lead can pass provider / model per call and the roster value is only the default.
-4. The console page edits `roster.json`, runs `gen`, and applies the result with a confirmed restart.
+1. `roster.json` is the single source of truth for plans, roles and their default models.
+2. `dsh-roster gen` composes the bundle's `cordis.patch.yml` from the app-dir main-section template (host configuration + `@@PRESETS@@`) and the package skeletons (generic lead persona, a slim tool list, one `delegate_<role>` slot per role with `modelSelection: true`, plus default `agentOptions` when the role presets a model). `--check` regenerates in memory and fails when the file on disk has drifted.
+3. After a restart every preset is registered. **Switching plans is just starting a session in another preset — no restart.** Only structural edits (adding or removing plans or roles, changing a persona) need `gen` plus a restart. Day-to-day model changes do not: every slot has `modelSelection: true`, so the lead can pass provider / model per call and the plan value is only the default.
+4. **Role orchestration** edits `roster.json`, runs `gen`, and applies the result with a confirmed restart.
 
 ## Quick start
 
@@ -52,11 +55,12 @@ Requirements: DSH `0.3.0-rc.4` or a later `0.3.0-rc.*`; Node 24 (ships with DSH)
        templatePath: /abs/path/cordis.template.yml
        patchPath: /abs/path/cordis.patch.yml
        restartCommand: bash bin/dsh-workbench stop && bash bin/dsh-workbench start   # optional
+       appliedMarkerPath: /abs/path/dsh-roster-applied.json   # optional, defaults to the OS temp dir
    ```
 
-   Relative paths resolve against the profile directory. Without `restartCommand` the console still saves and generates, but **Apply** is disabled.
+   Relative paths resolve against the profile directory; absolute paths are kept as-is. The plugin has zero dependencies and declares no Config schema — `resolveConfig` validates by hand (non-strings fall back to defaults). Without `restartCommand` the console still saves and generates, but **Apply** is disabled.
 
-3. Write `roster.json` (see below) and a template: your current patch with two placeholders, `{{DEFAULT}}` and `{{PRESETS}}`.
+3. Run `dsh-roster init` in your app directory: it writes `roster.json` (built-in sample + `childPreset: ""`), the main-section template `cordis.template.yml` (see [Template](#template)), and the optional dedicated child preset `child.yml`. Writing them by hand also works — the preset / slot skeletons ship inside the package; you never write them.
 
 4. Generate, then restart DSH:
 
@@ -64,16 +68,17 @@ Requirements: DSH `0.3.0-rc.4` or a later `0.3.0-rc.*`; Node 24 (ships with DSH)
    npx dsh-roster gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
    ```
 
-5. Open **roster** in the left sidebar. **Save** writes `roster.json` and regenerates the patch; **Apply** preflights, asks for confirmation once, and restarts.
+5. Open **Role orchestration** in the left sidebar. **Save** writes `roster.json` and regenerates the patch; **Apply** preflights, asks for confirmation once, and restarts.
 
 ## Roster file
 
 ```json
 {
-  "default": "workbench",
+  "default": "roster",
+  "childPreset": "roster-child",
   "rosters": [
     {
-      "id": "workbench",
+      "id": "roster",
       "name": "Workbench",
       "order": 1,
       "roles": [
@@ -89,42 +94,127 @@ Requirements: DSH `0.3.0-rc.4` or a later `0.3.0-rc.*`; Node 24 (ships with DSH)
 
 | Field | Rule |
 | --- | --- |
-| `default` | The `id` of the roster new sessions get. Must exist. |
+| `default` | The `id` of the plan new sessions get. Must exist. |
+| `childPreset` | Optional. Shown as **Sub-agent mode**. The `agentPreset` of every `delegate_*` slot: the id of your dedicated child preset (`[a-z][a-z0-9-]*`). Empty / absent = **Same as the main agent**: the line is not rendered and children inherit the parent preset. |
 | `rosters[].id` | `[a-z][a-z0-9-]*`. Becomes the preset `id`; the patch entry is `preset-<id>`. |
-| `rosters[].name` | Shown in the preset menu. |
+| `rosters[].name` | Plan name shown in the preset menu. Bare scalar: subject to the YAML safety rules below. |
 | `rosters[].order` | Menu order; lower comes first. |
-| `roles[].name` | `[a-z][a-z0-9_]*`, unique inside a roster. Becomes `delegate_<name>` and the entry `tool-subagent-<name>`. |
-| `roles[].description` | Goes into the persona's role line: `<name> = <description>`. |
+| `rosters[].leadRules` | Optional. One paragraph per item — rendered as the persona's numbered `Rules:` block right after the generic discipline sentence. Each item is a single line: no newlines, no `@@`. Empty / absent = the whole block is omitted. |
+| `rosters[].planMode` | Optional boolean (default `false`). `true` keeps the `planning` group (`plan-mode`) in the preset; `false` / absent removes the whole group. |
+| `roles[].name` | `[a-z][a-z0-9_]*`, unique inside a plan. Becomes `delegate_<name>` and the entry `tool-subagent-<name>`. |
+| `roles[].description` | Goes into the persona's role line: `<name> = <description>`. No newlines, no `@@`. |
 | `roles[].writes` | When `true`, the persona marks the role as writing files. |
-| `roles[].provider` / `model` / `reasoningEffort` | The slot's default `agentOptions`. |
+| `roles[].provider` / `model` / `reasoningEffort` | Optional as a group: the slot's default `agentOptions`, limited to `[A-Za-z0-9._:/-]`. `provider` and `model` must be both filled or both empty; `reasoningEffort` may stay empty while they are filled, but cannot be set alone. All three empty / absent = no preset model and no `agentOptions` line: the lead chooses provider / model / effort per call via `modelSelection: true`; a call with none uses the Host subagent default model, else inherits the parent's model. |
 
-Everything else in a preset — the lead's rules, the shared child preset, providers, third-party rows — is static text in your template and is copied verbatim.
+`validate` checks all of the above, plus YAML safety rules: `rosters[].name` may not be `null`, `true`, `false`, `yes`, `no`, `on`, `off` or `~` (case-insensitive), nor a plain integer / decimal — YAML would coerce the type. On any violation `gen` exits `1` and names the JSON path (e.g. `rosters[0].roles[2].name`).
+
+Empty model fields mean the role presets no model: `modelSelection: true` stays on every slot, so the lead picks a provider / model per call; a call that passes none falls back to the Host's subagent default model, and with no default configured the child inherits the parent session's model (`dsh-tool-subagent/README.md` semantics: tool-configured defaults > Host `defaultModel` > parent inheritance).
+
+Everything else in the main section — providers, the shared child preset, third-party rows — is static text and is copied verbatim; the lead persona and tool list live in the package skeletons, see [Template](#template).
+
+## Template
+
+The template has two layers, each owning half of the result:
+
+- **Package skeletons** (`templates/preset.yml` + `templates/slot.yml`): the fixed part of every preset — generic lead persona, slim tool list, compaction / delegation groups, one `delegate_<role>` slot per role. They ship with the package and are read by `gen` from fixed paths (resolved against the package itself, independent of cwd); they are not configurable.
+- **App-dir main section** (`cordis.template.yml`): your host configuration — providers, an optional dedicated child preset, third-party rows — plus one `@@PRESETS@@`. `dsh-roster init` copies the package's `templates/main.yml` over as a starting point; `emit-template` adds that same copy to an app directory that already has a plan file but no template.
+
+`gen` composes the patch from main section + skeletons: the main section gets `@@DEFAULT@@`, and each plan renders one preset block spliced into `@@PRESETS@@`. Placeholders are plain-text substitutions; `{{model}}` inside persona text is left untouched.
+
+Main-section placeholders:
+
+| Placeholder | Replaced with |
+| --- | --- |
+| `@@DEFAULT@@` | `roster.default` |
+| `@@PRESETS@@` | One preset block per plan, concatenated |
+
+Skeleton placeholders (fixed inside the package, listed for reference):
+
+| Skeleton | Placeholder | Replaced with |
+| --- | --- | --- |
+| preset | `@@ID@@` / `@@NAME@@` / `@@ORDER@@` | The plan's id / name / order |
+| preset | `@@DESCRIPTION@@` | `<name>：精简工具集 + <N> 个按角色委派的 delegate_* + workflow；lead 拆任务、验收、合并` (`N` = role count) |
+| preset | `@@ROLES_LINE@@` | `name = description` (` (writes files)` appended when `writes` is true), joined with `; ` |
+| preset | `@@LEAD_RULES@@` | Own line: with non-empty `rosters[].leadRules` it becomes a blank line, `Rules:` and one numbered line per rule, indented like the persona block; empty / absent the line is removed and no blank line is left |
+| preset | `@@PLAN_MODE_GROUP@@` | Own line: with `planMode: true` the packaged plan-mode group is spliced in verbatim; with `false` / absent the line is removed |
+| preset | `@@SLOTS@@` | One slot per role, concatenated |
+| slot | `@@ROLE@@` | Role name |
+| slot | `@@CHILD_PRESET@@` | With a non-empty top-level roster `childPreset` the line becomes `agentPreset: <childPreset>`; empty / absent, the whole line is removed (children inherit the parent preset) |
+| slot | `@@AGENT_OPTIONS@@` | Own line: with `provider` + `model` filled it becomes `agentOptions: { provider: <provider>, model: <model> }` — plus `, reasoningEffort: <effort>` when the effort is set; with all three empty / absent the line is removed (no preset model) |
+
+Two preset placeholders are filled straight from plan fields: `@@LEAD_RULES@@` renders `rosters[].leadRules` as the persona's numbered `Rules:` block (omitted entirely when the array is empty or absent), and `@@PLAN_MODE_GROUP@@` splices the packaged plan-mode group in when `rosters[].planMode` is `true`. Both are per-plan, so two plans in one bundle can disagree.
+
+Rules:
+
+- A preset block always ends with exactly one newline: when `@@SLOTS@@` is the last line of the preset skeleton, the slots' own newline closes the block and no blank line appears between preset blocks; when it sits mid-skeleton, the rest of the skeleton follows the last slot verbatim.
+- `!!js` lines, comments and indentation are copied byte-for-byte from both the main section and the skeletons; only `gen` writes the output.
+- Skeletons are not "expanded": to change the packaged main-preset persona or tool list, change the package skeleton; per-plan role text comes from `roles[].description`. The optional dedicated child preset lives in the package's `templates/child.yml` (`init` copies it into the app directory; mount its block in the main section and set the top-level `childPreset` in roster.json).
+
+## HTTP API
+
+The host side (`index.js`) registers seven exact POST routes on the host webServer under a common `/dsh-roster/` prefix. Every route runs with `auth: 'required'` and only owner peers get through; the transport is plain HTTP routing, not Typert remote.
+
+| Route | Request | Success (200) | Failure |
+| --- | --- | --- | --- |
+| `/dsh-roster/read` | — | `{ ok, configured, roster, dirty, applied, childPreset, seed, presets }` | — |
+| `/dsh-roster/save` | `application/json` body `{ "roster": … }`, up to 64 KiB | `{ ok: true, changed, warnings }` | `400` validation `{ ok:false, errors, warnings }`; `400` / `413` bad / oversized body; `415` content-type not JSON |
+| `/dsh-roster/init` | `application/json` body `{ "dir": …, "force": … }` — both optional | `{ ok: true, written, skipped }` — writes `roster.json` (built-in sample + `childPreset: ""`), `cordis.template.yml` and `child.yml` into `dir` (default: the directory of `patchPath`); existing files are skipped unless `force` | `400 { ok:false, error }` when unconfigured and no `dir` |
+| `/dsh-roster/preflight` | — | `{ ok, dirty, errors, sessions, subagents, hasRestartCommand }` | — |
+| `/dsh-roster/apply` | — | `{ ok: true, restarting: true }` — writes the applied marker, then runs `restartCommand` detached from the server's process group | `409` preflight failed `{ ok:false, errors }` |
+| `/dsh-roster/seed` | — | `{ ok: true, seed }` — the built-in sample plan | — |
+| `/dsh-roster/consume-applied` | — | `{ ok: true, appliedAt }` — reads and deletes the marker | — |
+
+Across all routes: non-owner → `403`; non-POST → `405`; a thrown handler error → `500 { ok:false, error }`. When unconfigured, `read` answers `configured: false` with `roster` / `dirty` / `applied` = `null` and `childPreset` = `''`. `presets` lists the available child preset ids. `sessions` / `subagents` are always `null` for now (no countable service can be injected safely); the page shows "unknown".
+
+## First run
+
+The fresh-app-directory path: `dsh plugin add` installs the plugin → run `dsh-roster init` in the app directory (or open **Role orchestration** and press **Initialize files** in the empty state — the button is exactly `dsh-roster init`) → edit `cordis.template.yml`: the template ships with no providers, so add yours to the main section (for a dedicated child preset, mount the `child.yml` block in the main section and set the top-level `childPreset` in roster.json) → generate (`npx dsh-roster gen`; bundles like the workbench usually wire it as `npm run gen`) → restart DSH. Then open **Role orchestration** for day-to-day edits.
+
+On a standalone install without a `roster.json` the console starts empty with **Create from sample**, **New plan** and **Initialize files**. **Create from sample** loads the built-in sample plan — five roles, structure only, every provider / model / effort left blank. The three fields are optional as a group, so the sample saves as-is: a role left blank presets no model, and the lead picks one per call. Two suggestions when you do fill them in: give the reviewer a model from a different family than the coder's — it sees problems the writer cannot see itself; and the lead can pass provider / model / effort per call to upgrade a role (say, the coder) temporarily. **Save** writes `roster.json` and regenerates the patch only once validation passes.
 
 ## Console
 
 The page registers in the left sidebar as a standalone, session-independent view.
 
-- **Left column:** roster list with the current roster highlighted; add and remove rosters.
-- **Right:** roster metadata (`id` read-only, `name`, `order`) and the role table — `name`, `description`, `writes`, `provider`, `model`, `effort`. Provider / model / effort are dropdowns fed by the models configured in the running DSH; efforts follow the selected model.
-- **Save:** validates, writes `roster.json`, runs `gen`. A validation error is shown in place; nothing is written.
-- **Apply:** enabled only when the generated patch is in sync. It runs a preflight — `gen --check`, `dsh --dump-config`, and the number of running sessions and sub-agents — and shows **one** confirmation dialog with what changed and what will be interrupted. Confirming runs `restartCommand` detached from the server's process group; the page then waits for the server to come back and reloads.
+- **Left column:** the plan list with **Applied / Pending / Unsaved** pills and the current plan highlighted; add and remove plans.
+- **Right:** **Basics** (`id`, `name`, `order`, **Plan mode**, **Lead rules**), **Sub-agent mode** (default **Same as the main agent**), and the role table — `name`, `description`, `writes`, `provider`, `model`, `effort`. Provider / model / effort are optional dropdowns fed by the models configured in the running DSH; efforts follow the selected model.
+- **Empty state:** **Create from sample**, **New plan**, **Initialize files**.
+- **Save / Apply:** at the bottom of the right panel. **Save** validates, writes `roster.json`, runs `gen`; a validation error is shown in place and nothing is written. **Apply** is enabled only when the generated patch is in sync. It preflights patch consistency and `restartCommand`, then shows **one** confirmation dialog with what changed and what will be interrupted. Confirming runs `restartCommand` detached from the server's process group; the page waits for the server to come back and reloads.
 
 Restart is a user action. The plugin registers no agent tool, so an agent can never trigger it.
 
 ## CLI
 
 ```
-dsh-roster gen --roster <roster.json> --template <template.yml> --out <patch.yml> [--check]
+# installed package (bin link / npx)
+npx dsh-roster gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
+# straight from a checkout (no bin link needed; the `gen` subcommand is optional)
+node gen.mjs --roster roster.json --template cordis.template.yml --out cordis.patch.yml
+node gen.mjs --help
 ```
 
-| Flag | Meaning |
+| Subcommand | Purpose |
+| --- | --- |
+| `gen` (default, may be omitted) | `roster.json` + main-section template → patch. |
+| `init [--dir <dir>] [--force]` | The starting point of a fresh bundle: writes `roster.json` (built-in sample + `childPreset: ""`), `cordis.template.yml` (copy of `templates/main.yml`) and `child.yml` (copy of `templates/child.yml`) into `<dir>` (default `.`). Existing files are skipped; `--force` overwrites. |
+| `emit-template [--out <file>] [--force]` | Copies `templates/main.yml` to `--out` (default `./cordis.template.yml`), equivalent to init's template step — for app directories that already have a roster but no template. Refuses to overwrite; `--force` allows it. |
+
+| Flag (gen) | Meaning |
 | --- | --- |
 | `--roster` | Roster file to read. |
-| `--template` | Template patch with `{{DEFAULT}}` and `{{PRESETS}}`. |
-| `--out` | Patch to write (atomic: temp file, then rename). |
-| `--check` | Regenerate in memory and compare with `--out`; exit `1` with `run gen` when they differ. |
+| `--template` | Main-section template (see [Template](#template)). |
+| `--out` | Patch to write (atomic: temp file, then rename); with `--check`, the patch to compare against. |
+| `--check` | Regenerate in memory and compare with `--out`: prints `一致` and exits `0` when equal; exits `1` with `run gen` when they differ. |
+| `--force` | init / emit-template: overwrite existing files (without it, emit-template exits `1` on an existing target). |
+| `--help` | Print usage. |
 
-Invalid input (bad `id` or `name`, duplicate role, missing `default`) exits `1` and names the path.
+Invalid input (bad `id`, `name` or `childPreset`, duplicate plan id or role name, missing `default`, YAML safety rules) exits `1` and names the path.
+
+| Package export | Points at |
+| --- | --- |
+| `@yzqzy/dsh-roster` (`.`) | `index.js` — host plugin entry (HTTP routes) |
+| `@yzqzy/dsh-roster/gen` | `gen.mjs` — generator API + CLI |
+| `@yzqzy/dsh-roster/package.json` | `package.json` |
 
 ## Compatibility and limitations
 

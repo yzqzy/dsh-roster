@@ -1,0 +1,86 @@
+    # ── 子 agent preset（可选，专用子级）：init 把本文件复制到应用目录（child.yml）。
+    # 用法：把下面的块挂进 cordis.template.yml 主段，把 id: child（和条目 preset-child）
+    # 改成你的 id，并在 roster.json 顶层写 "childPreset": "<该 id>"。
+    # 留空 childPreset = 子级继承父 preset，本块可删。
+    - id: preset-child
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: child
+        name: 子级
+        # 藏不掉（schema 无 hidden / selectable，菜单只过滤 broken），只能排到最后
+        description: delegate_* 启动的子 agent 专用：无委派、无 plan mode、不能向人提问，只做任务书点名的事
+        order: 99
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                You are a delegated subagent ({{model}}) working for a lead. You cannot delegate or ask the human.
+
+                - Follow the task card: only the named files and scope; budget <=6 checks and <=3 batched reads unless the task says otherwise. Never touch credentials, global config, or files outside the workspace. If blocked, report it and stop; do not guess or work around.
+                - Verify before reporting: run the checks the task names (or the closest equivalent), state what you skipped and why, and finish with open items. Do not widen scope or start a second round.
+                - Final answer is all the lead receives, <=30 lines: verdict first; per-criterion met/unmet/not checked evidence; files changed; checks run; blockers; next steps. Longer details go in a file inside the workspace and report its path.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  # 子级没有后代，interrupt_agent 对它无意义；只留 send_message / list_agents / wait_agent
+                  interrupt: false

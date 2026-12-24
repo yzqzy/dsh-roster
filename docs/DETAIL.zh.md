@@ -1,0 +1,35 @@
+角色编排：roster.json 定义多个方案，gen 生成会话模式（preset）和 delegate_* 委派工具；左侧页面编辑，确认后重启应用。
+
+## 这是什么
+
+DSH Web UI 左侧栏的一个管理页面（`sidebar.panellist` 入口 + `main` 主面板）。它通过本插件的宿主路由编辑方案（`roster.json`）—— `/dsh-roster/read`、`/dsh-roster/save`、`/dsh-roster/preflight`、`/dsh-roster/apply`、`/dsh-roster/seed`、`/dsh-roster/consume-applied`、`/dsh-roster/init`（全部 POST + JSON，仅 owner）——并在明确确认后重启 DSH 以应用已保存的方案。
+
+截图：待补
+
+## 配置字段
+
+| 字段 | 含义 |
+| --- | --- |
+| `rosterPath` | `roster.json` 路径（相对路径相对 profile 目录展开）。 |
+| `templatePath` | `gen` 消费的补丁模板路径。 |
+| `patchPath` | 生成的 `cordis.patch.yml` 路径。 |
+| `restartCommand` | `/dsh-roster/apply` 以 detached 方式拉起的重启命令（应用必填）。 |
+| `appliedMarkerPath` | 重启后页面轮询的 marker 文件（缺省为系统临时目录）。 |
+
+`rosterPath`、`templatePath`、`patchPath` 三个字段没有配齐之前，页面只显示一个列出这些字段的说明面板。
+
+## 方案级字段与初始化文件
+
+- **子智能体模式** — `roster.json` 顶层的可选 `childPreset` 在角色表上方以折叠行编辑（标签「子智能体模式」）：摘要显示「与主 agent 相同」（或已选 preset id），旁边的小「高级」按钮展开一个下拉——第一项「与主 agent 相同」，其后是 `/dsh-roster/read` 返回的 preset id 列表（`presets`；该列表缺失或为空时，非空的当前值仍会以 `*` 兜底选项保留）。它是所有方案共享的顶层字段，不是方案级字段：留空表示子智能体与主 agent 用同一会话模式；非空时需匹配 `/^[a-z][a-z0-9-]*$/`（本地预检 issue 路径 `childPreset`），并随每次保存载荷提交。
+- **计划模式与主 agent 规则** — 「基本信息」卡片「排序」下方还有两个可选的方案级字段：「计划模式」开关（`role="switch"`，默认关——提示「开启后可用计划模式（exit_plan_mode）」）和「主 agent 规则」多行文本框（一行一条，占位提示「每行一条；留空则只用包内默认的一句纪律」；输入只存本地草稿，失焦或 Ctrl+Enter 才提交）。保存时逐条 trim 并丢弃空行（`leadRules`，默认 `[]`，仅字符串；含 `@@` 的规则会被本地预检以 `rosters[i].leadRules[j]` 拒绝），`planMode` 只以 `true` / `false` 落盘（默认 `false`）。两者都随每次保存载荷提交：`leadRules` 在 preset 人格里渲染成编号的 `Rules:` 块，`planMode` 追加 plan-mode 工具组。
+- **新建方案与目录列** — 「新建方案」会创建名为「新方案」的草稿，id 为 `plan-<n>`（保证唯一，保存前可改），order 取现有最大值 +1。角色表列为 `name | description | writes | provider | model | effort | ×`，description 是单个普通输入框；provider / model / effort 下拉只显示展示名（id 放进 option 的悬浮提示），effort 列读写 roster 字段 `reasoningEffort`。模型列留空时显示「不预设」占位：provider / model 同时留空的角色即「不预设模型」，每次调用时再选模型；provider 与 model 必须同时填写或同时留空（本地预检报错），`reasoningEffort` 可选（provider / model 为空时不能单独设置）。底部「保存 / 应用」按钮行 sticky 固定，不再被截。
+- **方案列表与状态 pill** — 左侧「方案列表」高亮当前方案，并根据草稿状态与 `/dsh-roster/read` 返回的 `applied`，为每项显示「已应用 / 待应用 / 未保存」。
+- **初始化文件** — 尚无方案文件时，空态在「从示例创建」「新建方案」之后显示第三个按钮「初始化文件」。它 POST `/dsh-roster/init`（body `{}`）；宿主把 seed 方案与模板主段写入应用目录，返回 `{ ok, written, skipped }`。成功后页面 toast「已写入：<files>」并刷新；失败时在页面内联展示错误。
+
+## 应用流程
+
+1. **保存** — 宿主校验 roster（`errors` / `warnings` 原样以红 / 琥珀色显示），原子写 `roster.json` 并重新生成产物。
+2. **应用** — 只有产物与 roster.json 一致（`dirty: false`）时可用；点击先跑 `preflight`，未过就展示错误。
+3. **确认** — 一个弹窗列出本次写入内容（方案数、每个方案的角色数）、会话 / 子 agent 计数（拿不到时显示「未知」），并提醒：主会话自动续跑；其他会话的子级与在跑的 shell 任务会被中断。
+4. **重启** — `apply` 以 detached 方式拉起 `restartCommand`；页面显示「重启中…」，每秒轮询 `consume-applied`；拿到 `appliedAt` 就刷新页面，90 秒超时后提供重试按钮。
+5. **再次打开** — 应用后重新打开页面，会从同一个 marker 读到时间并以 toast 显示「已应用 HH:MM」。

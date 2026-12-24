@@ -1,0 +1,30 @@
+# @yzqzy/dsh-roster 主段模板：全新 bundle 的最小起点（init / emit-template 复制到应用目录）。
+# 模板分两层：preset / slot 骨架在包内 templates/，gen 固定读取，不可配置；
+# 本文件只有主段——使用者的宿主配置 + 一个 @@PRESETS@@。生成：dsh-roster gen。
+
+- id: agent-preset-registry
+  name: '@deepseek-ai/dsh-agent-preset-registry'
+  config:
+    default: @@DEFAULT@@
+
+# 可选：限制子 agent 不能再委派（子级树深度 1）。需要时取消注释。
+# - id: subagent
+#   name: '@deepseek-ai/dsh-subagent'
+#   config:
+#     maxDepth: 1
+
+# 可选：专用子级 preset。init 已把包内 templates/child.yml 复制到本目录（child.yml）：
+# 把它的块挂进下面的主段（缩进同 preset 块），把 id: child 改成你的 id，
+# 再在 roster.json 顶层写 "childPreset": "<该 id>"；留空则子级继承父 preset，本块可省。
+# - insert:
+#     - id: preset-child
+#       name: '@deepseek-ai/dsh-agent-preset'
+#       config:
+#         # …完整块见 child.yml…
+
+# 不替你选 provider：需要自有模型时，在主段加你的 llm provider 行（apiKeyEnv 只引用名字，
+# 密钥放 <DSH_HOME>/.credentials.yaml）。
+
+# 每份 roster 渲染成一个主 preset 块（persona、工具列表、delegate_* 槽来自包内骨架）。
+- insert:
+@@PRESETS@@

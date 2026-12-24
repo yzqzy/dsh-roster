@@ -6,11 +6,11 @@ description: "一份 roster.json，多个会话模式：为 DSH 委派工具提�
 
 [English](README.md) | 中文
 
-> **状态：开发中。** 本文描述首个版本的目标行为。生成器与控制台插件正在实现；首个版本发布前，请从本地检出安装。
+> **状态：开发中。** 首个版本发布前，请从本地检出安装。
 
 ## 概述
 
-*roster（角色表）* 是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）委派用的角色表：lead 有哪些 `delegate_*` 工具、每个角色做什么、是否可写文件、默认用哪个 provider / model / reasoning effort。`dsh-roster` 把一份 `roster.json` 变成与 roster 数量相同的会话模式（preset），并在左侧菜单给你一个页面来编辑这张表。
+*方案*（在 `roster.json` 里存为 roster）是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）委派用的角色表：lead 有哪些 `delegate_*` 工具、每个角色做什么、是否可写文件、默认预设哪个 provider / model / reasoning effort（三者整体可选）。`dsh-roster` 把一份 `roster.json` 变成与方案数量相同的会话模式（preset），并在左侧菜单提供「角色编排」页面来编辑。
 
 preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，不会求值其中的 `!!js`。所以 `dsh-roster` 在**启动前**生成 patch——`roster.json` → `gen` → `cordis.patch.yml` → 重启——控制台的「应用」按钮做的只是最后这一步：先预检，再确认一次。
 
@@ -19,16 +19,19 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
 - [工作原理](#工作原理)
 - [快速开始](#快速开始)
 - [roster 文件](#roster-文件)
+- [模板](#模板)
+- [HTTP API](#http-api)
+- [首次使用](#首次使用)
 - [控制台](#控制台)
 - [命令行](#命令行)
 - [兼容性与限制](#兼容性与限制)
 
 ## 工作原理
 
-1. `roster.json` 是角色及其默认模型的唯一真源。
-2. `dsh-roster gen` 往模板 patch 里填入每份 roster 一个主 preset——persona、每个角色一个带 `modelSelection: true` 和默认 `agentOptions` 的 `delegate_<role>` 槽——写出 bundle 的 `cordis.patch.yml`。`--check` 在内存里重新生成，磁盘上的文件漂移了就失败。
-3. 重启后所有 preset 都已注册。**切换 roster 只是新建会话时选另一个 preset——不用重启。** 只有结构性修改（增删 roster 或角色、改 persona）才需要 `gen` 加重启。日常换模型不需要：每个槽都开了 `modelSelection: true`，lead 调用时传 provider / model 即可，roster 里的值只是默认。
-4. 控制台页面编辑 `roster.json`、跑 `gen`，并在确认后重启应用。
+1. `roster.json` 是方案、角色及其默认模型的唯一真源。
+2. `dsh-roster gen` 把应用目录的主段模板（宿主配置 + `@@PRESETS@@`）和包内骨架（通用 lead persona、精简工具列表、每个角色一个带 `modelSelection: true`、角色预设了模型时再带默认 `agentOptions` 的 `delegate_<role>` 槽）合成 bundle 的 `cordis.patch.yml`。`--check` 在内存里重新生成，磁盘上的文件漂移了就失败。
+3. 重启后所有 preset 都已注册。**切换方案只是新建会话时选另一个 preset——不用重启。** 只有结构性修改（增删方案或角色、改 persona）才需要 `gen` 加重启。日常换模型不需要：每个槽都开了 `modelSelection: true`，lead 调用时传 provider / model 即可，方案里的值只是默认。
+4. 「角色编排」页面编辑 `roster.json`、跑 `gen`，并在确认后重启应用。
 
 ## 快速开始
 
@@ -52,11 +55,12 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
        templatePath: /abs/path/cordis.template.yml
        patchPath: /abs/path/cordis.patch.yml
        restartCommand: bash bin/dsh-workbench stop && bash bin/dsh-workbench start   # 可选
+       appliedMarkerPath: /abs/path/dsh-roster-applied.json   # 可选，缺省落系统临时目录
    ```
 
-   相对路径相对 profile 目录解析。没有 `restartCommand` 时控制台仍可保存和生成，但「应用」不可点。
+   相对路径相对 profile 目录解析，绝对路径原样保留。插件零依赖、不声明 Config schema，由 `resolveConfig` 手工校验（非字符串按缺省处理）。没有 `restartCommand` 时控制台仍可保存和生成，但「应用」不可点。
 
-3. 写 `roster.json`（见下）和一份模板：你现有的 patch，加两个占位符 `{{DEFAULT}}` 和 `{{PRESETS}}`。
+3. 在应用目录跑 `dsh-roster init`：写 `roster.json`（内置示例 + `childPreset: ""`）、主段模板 `cordis.template.yml`（见[模板](#模板)）和可选的专用子级 preset `child.yml`。手写亦可——preset / slot 骨架在包内，不用你写。
 
 4. 生成，然后重启 DSH：
 
@@ -64,17 +68,18 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
    npx dsh-roster gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
    ```
 
-5. 在左侧菜单打开 **roster**。「保存」写 `roster.json` 并重新生成 patch；「应用」预检、确认一次、重启。
+5. 在左侧菜单打开「角色编排」。「保存」写 `roster.json` 并重新生成 patch；「应用」预检、确认一次、重启。
 
 ## roster 文件
 
 ```json
 {
-  "default": "workbench",
+  "default": "roster",
+  "childPreset": "roster-child",
   "rosters": [
     {
-      "id": "workbench",
-      "name": "工作台模式",
+      "id": "roster",
+      "name": "分工模式",
       "order": 1,
       "roles": [
         { "name": "planner", "description": "plan, options, acceptance criteria", "writes": false,
@@ -89,42 +94,127 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
 
 | 字段 | 规则 |
 | --- | --- |
-| `default` | 新会话默认的 roster `id`，必须存在。 |
+| `default` | 新会话默认方案的 `id`，必须存在。 |
+| `childPreset` | 可选，页面显示为「子智能体模式」。所有 `delegate_*` 槽的 `agentPreset`：专用子级 preset 的 id（`[a-z][a-z0-9-]*`）。空 / 缺省 =「与主 agent 相同」：槽里不渲染该行，子级继承父 preset。 |
 | `rosters[].id` | `[a-z][a-z0-9-]*`。即 preset 的 `id`；patch 条目为 `preset-<id>`。 |
-| `rosters[].name` | 显示在 preset 菜单里。 |
+| `rosters[].name` | 显示在 preset 菜单里的方案名。裸标量：受下方 YAML 安全规则约束。 |
 | `rosters[].order` | 菜单顺序，小的在前。 |
-| `roles[].name` | `[a-z][a-z0-9_]*`，roster 内唯一。生成 `delegate_<name>` 和条目 `tool-subagent-<name>`。 |
-| `roles[].description` | 进 persona 的角色行：`<name> = <description>`。 |
+| `rosters[].leadRules` | 可选。每条一段——渲染成 persona 里编号的 `Rules:` 块，紧跟通用纪律句之后。每条单行：禁换行、禁 `@@`。空 / 缺省 = 整块不渲染。 |
+| `rosters[].planMode` | 可选布尔值（缺省 `false`）。`true` 保留 preset 里的 `planning` 组（`plan-mode`）；`false` / 缺省整组移除。 |
+| `roles[].name` | `[a-z][a-z0-9_]*`，方案内唯一。生成 `delegate_<name>` 和条目 `tool-subagent-<name>`。 |
+| `roles[].description` | 进 persona 的角色行：`<name> = <description>`；禁换行、禁 `@@`。 |
 | `roles[].writes` | 为 `true` 时 persona 把该角色标为可写文件。 |
-| `roles[].provider` / `model` / `reasoningEffort` | 该槽的默认 `agentOptions`。 |
+| `roles[].provider` / `model` / `reasoningEffort` | 整体可选：该槽的默认 `agentOptions`，限 `[A-Za-z0-9._:/-]`。`provider` 与 `model` 必须同时填写或同时留空；两者填了时 `reasoningEffort` 仍可留空，但不能单独设置。三者全空 / 缺省 = 不预设模型，也不渲染 `agentOptions` 行：lead 经 `modelSelection: true` 在每次调用时选 provider / model / effort；调用都没传时用 Host 的子智能体默认模型，没有再继承父级模型。 |
 
-preset 里的其余内容——lead 的规则、共用的子级 preset、providers、第三方行——都是模板里的静态文本，逐字复制。
+以上字段由 `validate` 校验，并叠加 YAML 安全规则：`rosters[].name` 不得是 `null` / `true` / `false` / `yes` / `no` / `on` / `off` / `~`（不区分大小写），也不得是纯整数 / 小数（YAML 会做强转）。任一规则不过，`gen` 退出 `1` 并指出 JSON 路径（如 `rosters[0].roles[2].name`）。
+
+模型字段留空 = 该角色不预设模型：每个槽都带 `modelSelection: true`，lead 每次调用现场挑 provider / model；调用没传时回落到 Host 的子级默认模型，没配默认则继承父会话的模型（语义见 `dsh-tool-subagent/README.md`：工具配置的默认 > Host `defaultModel` > 父级继承）。
+
+主段里的其余内容——providers、共用的子级 preset、第三方行——是静态文本，逐字复制；lead 的 persona 与工具列表在包内骨架里，见[模板](#模板)。
+
+## 模板
+
+模板分两层，各管一半：
+
+- **包内骨架**（`templates/preset.yml` + `templates/slot.yml`）：preset 的固定部分——通用 lead persona、精简工具列表、compaction / delegation 组、每个角色一个 `delegate_<role>` 槽。随包发布，`gen` 固定读取（路径相对包自身解析，与 cwd 无关），不可配置。
+- **应用目录主段**（`cordis.template.yml`）：使用者的宿主配置——providers、可选的专用子级 preset、第三方行——加一个 `@@PRESETS@@`。`dsh-roster init` 把包内 `templates/main.yml` 复制过来当起点；`emit-template` 给已有方案文件、还没有模板的应用目录补这一份。
+
+`gen` 用主段 + 骨架合成 patch：主段填 `@@DEFAULT@@`，每个方案渲染成一个 preset 块接进 `@@PRESETS@@`。占位符是纯文本替换；persona 里的 `{{model}}` 原样保留。
+
+主段占位符：
+
+| 占位符 | 替换为 |
+| --- | --- |
+| `@@DEFAULT@@` | `roster.default` |
+| `@@PRESETS@@` | 每个方案渲染一个 preset 块，顺次拼接 |
+
+骨架占位符（包内固定，列出供参考）：
+
+| 骨架 | 占位符 | 替换为 |
+| --- | --- | --- |
+| preset | `@@ID@@` / `@@NAME@@` / `@@ORDER@@` | 方案的 id / name / order |
+| preset | `@@DESCRIPTION@@` | `<name>：精简工具集 + <N> 个按角色委派的 delegate_* + workflow；lead 拆任务、验收、合并`（`N` = 角色数） |
+| preset | `@@ROLES_LINE@@` | `name = description`（`writes` 为 true 追加 ` (writes files)`），`; ` 连接 |
+| preset | `@@LEAD_RULES@@` | 独立成行：`rosters[].leadRules` 非空 → 变成空行 + `Rules:` + 每条一行编号规则，缩进随 persona 块；空 / 缺省 → 整行删除，不留空行 |
+| preset | `@@PLAN_MODE_GROUP@@` | 独立成行：`planMode: true` → 原样铺入包内的 plan mode 组；`false` / 缺省 → 整行删除 |
+| preset | `@@SLOTS@@` | 每个角色渲染一个 slot，顺次拼接 |
+| slot | `@@ROLE@@` | 角色名 |
+| slot | `@@CHILD_PRESET@@` | roster 顶层 `childPreset` 非空 → 整行变 `agentPreset: <childPreset>`；空 / 缺省 → 整行删除（子级继承父 preset） |
+| slot | `@@AGENT_OPTIONS@@` | 独立成行：`provider` + `model` 填了 → 变 `agentOptions: { provider: <provider>, model: <model> }`（effort 也填了再加 `, reasoningEffort: <effort>`）；三者全空 / 缺省 → 整行删除（不预设模型） |
+
+preset 骨架里有两个占位符直接由方案字段填充：`@@LEAD_RULES@@` 把 `rosters[].leadRules` 渲染成 persona 里编号的 `Rules:` 块（空数组 / 缺省时整块不出现），`@@PLAN_MODE_GROUP@@` 在 `rosters[].planMode` 为 `true` 时原样铺入包内的 plan mode 组。两者都是方案级字段，同一个 bundle 里的两个方案可以不同。
+
+规则：
+
+- preset 块恒以恰好一个换行结尾：`@@SLOTS@@` 在 preset 骨架末行时，slot 自带的换行就是收尾，两个 preset 块之间不留空行；`@@SLOTS@@` 在骨架中间时，最后一个 slot 之后原样接骨架余下内容。
+- 主段与骨架里的 `!!js` 行、注释、缩进逐字保留；产物只由 `gen` 写出。
+- 骨架不做「展开」：要改包内主 preset 的 persona 或工具列表，就改包内骨架；每个方案的角色文案来自 `roles[].description`。可选的专用子级 preset 在包内 `templates/child.yml`（`init` 复制到应用目录后，把它的块挂进主段并在 roster.json 顶层写 `childPreset`）。
+
+## HTTP API
+
+Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，统一 `/dsh-roster/` 前缀；全部 `auth: 'required'` 且只放行 owner peer；传输层是宿主 webServer 的普通 HTTP 路由，不走 Typert remote。
+
+| 路由 | 请求 | 成功（200） | 失败 |
+| --- | --- | --- | --- |
+| `/dsh-roster/read` | — | `{ ok, configured, roster, dirty, applied, childPreset, seed, presets }` | — |
+| `/dsh-roster/save` | `application/json` body `{ "roster": … }`，上限 64 KiB | `{ ok: true, changed, warnings }` | `400` 校验不过 `{ ok:false, errors, warnings }`；`400` / `413` body 非法 / 超限；`415` content-type 非 JSON |
+| `/dsh-roster/init` | `application/json` body `{ "dir": …, "force": … }`——两者都可省 | `{ ok: true, written, skipped }`——把 `roster.json`（内置示例 + `childPreset: ""`）、`cordis.template.yml` 和 `child.yml` 写进 `dir`（缺省 = `patchPath` 同目录）；已存在的文件跳过，除非 `force` | 未配置且未给 `dir` → `400 { ok:false, error }` |
+| `/dsh-roster/preflight` | — | `{ ok, dirty, errors, sessions, subagents, hasRestartCommand }` | — |
+| `/dsh-roster/apply` | — | `{ ok: true, restarting: true }`——先写已应用 marker，再脱离服务进程组拉起 `restartCommand` | `409` 预检不过 `{ ok:false, errors }` |
+| `/dsh-roster/seed` | — | `{ ok: true, seed }`——内置示例方案 | — |
+| `/dsh-roster/consume-applied` | — | `{ ok: true, appliedAt }`——读完即删 marker | — |
+
+全部路由通用：非 owner → `403`；非 POST → `405`；handler 抛错 → `500 { ok:false, error }`。未配置时 `read` 返回 `configured: false`，`roster` / `dirty` / `applied` 为 `null`，`childPreset` 为 `''`。`presets` 是可用的子智能体 preset id 列表。`sessions` / `subagents` 目前恒为 `null`（没有能安全注入的计数服务），页面显示「未知」。
+
+## 首次使用
+
+全新应用目录的路径：`dsh plugin add` 装好插件 → 在应用目录跑 `dsh-roster init`（或打开「角色编排」，点空态的「初始化文件」按钮——它就是 `dsh-roster init`）→ 编辑 `cordis.template.yml`：模板不带任何 provider，把你的 providers 补进主段（需要专用子级时，把 `child.yml` 的块挂进主段并在 roster.json 顶层写 `childPreset`）→ 生成（`npx dsh-roster gen`，工作台等 bundle 里常配成 `npm run gen`）→ 重启 DSH。之后在左侧菜单打开「角色编排」日常编辑。
+
+独立安装还没有 `roster.json` 时，控制台空态提供「从示例创建 / 新建方案 / 初始化文件」。「从示例创建」会载入内置示例方案——五个角色、只含结构，provider / model / effort 全部留空。三个字段整体可选，示例可以直接保存：留空的角色不预设模型，由 lead 每次调用现场挑。填充时两个建议：reviewer 用与 writer 不同家族的模型，看得见 writer 自己看不见的问题；lead 也可以在调用里传 provider / model / effort 临时升级某个角色（比如 coder）。「保存」通过校验后才写 `roster.json` 并重新生成 patch。
 
 ## 控制台
 
 页面注册在左侧菜单，是独立于会话的全局视图。
 
-- **左列：** roster 列表，当前项高亮；可增删 roster。
-- **右侧：** roster 元信息（`id` 只读，`name`、`order`）和角色表——`name`、`description`、`writes`、`provider`、`model`、`effort`。provider / model / effort 是下拉，数据来自运行中的 DSH 已配置的模型；effort 跟随所选模型。
-- **保存：** 校验、写 `roster.json`、跑 `gen`。校验错误原地显示，什么都不写。
-- **应用：** 只在生成的 patch 已同步时可点。它先预检——`gen --check`、`dsh --dump-config`、在跑的会话数和子级数——再弹**一个**确认框，说明改了什么、会中断什么。确认后以脱离服务进程组的方式运行 `restartCommand`；页面等服务回来后自动刷新。
+- **左列：** 方案列表，当前项高亮，pill 显示「已应用 / 待应用 / 未保存」；可增删方案。
+- **右侧：**「基本信息」（`id`、`name`、`order`、「计划模式」、「主 agent 规则」）、「子智能体模式」（默认「与主 agent 相同」）和角色表——`name`、`description`、`writes`、`provider`、`model`、`effort`。provider / model / effort 是可选下拉，数据来自运行中的 DSH 已配置的模型；effort 跟随所选模型。
+- **空态：**「从示例创建 / 新建方案 / 初始化文件」三个按钮。
+- **保存 / 应用：** 位于右栏底部。「保存」校验、写 `roster.json`、跑 `gen`；校验错误原地显示，什么都不写。「应用」只在生成的 patch 已同步时可点，先预检 patch 一致性与 `restartCommand`，再弹**一个**确认框，说明改了什么、会中断什么。确认后以脱离服务进程组的方式运行 `restartCommand`；页面等服务回来后自动刷新。
 
 重启是用户动作。插件不注册任何 agent 工具，agent 永远无法触发它。
 
 ## 命令行
 
 ```
-dsh-roster gen --roster <roster.json> --template <template.yml> --out <patch.yml> [--check]
+# 装包后（bin 链接 / npx）
+npx dsh-roster gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
+# 仓库内直接跑（不依赖 bin 链接；gen 子命令可省）
+node gen.mjs --roster roster.json --template cordis.template.yml --out cordis.patch.yml
+node gen.mjs --help
 ```
 
-| 参数 | 含义 |
+| 子命令 | 作用 |
+| --- | --- |
+| `gen`（默认，可省略） | `roster.json` + 主段模板 → patch。 |
+| `init [--dir <dir>] [--force]` | 全新 bundle 的起点：在 `<dir>`（缺省 `.`）写 `roster.json`（内置示例 + `childPreset: ""`）、`cordis.template.yml`（`templates/main.yml` 副本）、`child.yml`（`templates/child.yml` 副本）。已存在的文件跳过，`--force` 覆盖。 |
+| `emit-template [--out <file>] [--force]` | 把 `templates/main.yml` 复制到 `--out`（缺省 `./cordis.template.yml`），与 init 的模板步等价——给已有 roster、还没有模板的应用目录。已存在时拒绝覆盖，`--force` 放行。 |
+
+| 参数（gen） | 含义 |
 | --- | --- |
 | `--roster` | 要读的 roster 文件。 |
-| `--template` | 带 `{{DEFAULT}}` 和 `{{PRESETS}}` 的模板 patch。 |
-| `--out` | 要写的 patch（原子写入：临时文件后 rename）。 |
-| `--check` | 在内存里重新生成并与 `--out` 比对；不一致退出 `1` 并提示 `run gen`。 |
+| `--template` | 主段模板（见[模板](#模板)）。 |
+| `--out` | 要写的 patch（原子写入：临时文件后 rename）；`--check` 时是要比对的 patch。 |
+| `--check` | 在内存里重新生成并与 `--out` 比对：一致打印 `一致` 退出 `0`，不一致退出 `1` 并提示 `run gen`。 |
+| `--force` | init / emit-template：覆盖已存在的文件（emit-template 缺它时对已存在目标退出 `1`）。 |
+| `--help` | 打印用法。 |
 
-非法输入（`id` / `name` 格式错、角色重名、`default` 不存在）退出 `1` 并指出路径。
+非法输入（`id` / `name` / `childPreset` 格式错、方案 id 或角色名重复、`default` 不存在、YAML 安全规则不过）退出 `1` 并指出路径。
+
+| 包导出 | 指向 |
+| --- | --- |
+| `@yzqzy/dsh-roster`（`.`） | `index.js`——Host 插件入口（HTTP 路由） |
+| `@yzqzy/dsh-roster/gen` | `gen.mjs`——生成器 API + CLI |
+| `@yzqzy/dsh-roster/package.json` | `package.json` |
 
 ## 兼容性与限制
 

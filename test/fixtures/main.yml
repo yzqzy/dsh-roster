@@ -1,0 +1,201 @@
+# DSH 工作台：自有模型 + 角色预设 + 委派工具
+# 密钥不写在这里：apiKeyEnv 只是引用，值存 <DSH_HOME>/.credentials.yaml
+
+# 模型选择器只留 glm / opencode-go：DSH 基础包自带的 DeepSeek 模型路由
+# （API Key 的 deepseek-official 与账号的 deepseek-account）在这里关掉。
+# DEEPSEEK_API_KEY 仍可保留：web_search 走 DeepSeek Search 时用它，但它不再作为模型 provider。
+- id: llm-deepseek
+  disabled: true
+
+- id: llm-deepseek-account
+  disabled: true
+
+- id: llm-pi-ai
+  name: '@deepseek-ai/dsh-llm-pi-ai'
+  config:
+    providers:
+      glm:
+        displayName: 智谱 GLM
+        apiKeyEnv: GLM_API_KEY
+        api: anthropic-messages
+        baseURL: https://open.bigmodel.cn/api/anthropic
+        # glm 是手写 provider，不继承 pi-ai 目录；input 省略时回落到 defaultInput（默认 [text]），
+        # read_image 会以「模型未声明 image」拒绝。三个模型都是视觉模型，在这里声明一次。
+        # 这只是声明，不检查端点；端点不支持时由 provider 报错。
+        defaultInput: [text, image]
+        models:
+          - id: glm-5.4
+            name: GLM-5.4
+            contextWindow: 512000
+            maxTokens: 128000
+            reasoningEfforts: { low: low, medium: high, high: high, xhigh: max, max: max }
+          - id: glm-5.3-flash
+            name: GLM-5.3 Flash
+            contextWindow: 1000000
+            maxTokens: 128000
+            reasoningEfforts: { low: low, medium: high, high: high, xhigh: max, max: max }
+          - id: glm-5.3
+            name: GLM-5.3
+            contextWindow: 1000000
+            maxTokens: 128000
+            reasoningEfforts: { low: low, medium: high, high: high, xhigh: max, max: max }
+      # opencode-go 也是内建 provider，必须不写 api：写了 api 会绕过内建 provider，
+      # 丢掉它自带的 x-opencode-session 头（缺头会 400 MissingSessionID），
+      # 也会丢掉每个模型自己的 api / baseUrl（如 claude 走 anthropic-messages）
+      opencode-go:
+        displayName: OpenCode Go
+        apiKeyEnv: OPENCODE_GO_API_KEY
+
+- id: agent-preset-registry
+  name: '@deepseek-ai/dsh-agent-preset-registry'
+  config:
+    default: @@DEFAULT@@
+
+- id: subagent
+  name: '@deepseek-ai/dsh-subagent'
+  config:
+    # 每棵 subagent 树的在途上限。满了是直接拒绝（ACTIVATION_LIMIT_REACHED），不排队，
+    # 所以不要设太低；子 agent 是进程内的，8 个的代价远低于 8 个独立进程。
+    maxActiveSubagents: 8
+    # 子级不能再委派：delegate_* 工具只存在于主方案（roster），子级用 roster-child
+    maxDepth: 1
+
+# 协作：共享任务板（team_task_*）+ 任务依赖 + write_scopes 提示。
+# 新会话默认关闭 Team 模式（省 4 个工具 schema）；需要时在模型菜单里开启，
+# 开启后根和后代才会拿到任务工具。
+- id: agent-team
+  name: '@deepseek-ai/dsh-agent-team'
+  config:
+    maxTasks: 256
+    defaultEnabled: false
+
+# 共享 skills（本仓 skills/）：在宿主层挂一个只含该根的 skill-filesystem，
+# 对当前 profile 的所有 preset 生效（dsh-web-app 默认禁用宿主 skill-filesystem，
+# 项目根 / 用户根仍由各 preset 自己的 provider 扫描）。路径必须按包名解析本包：
+# patch 里 !!js 的 baseUrl 是 profile 目录，写 ./package.json 会解析到 profile 自己的 package.json。
+- id: skill-filesystem
+  disabled: false
+  config:
+    includeDefaultRoots: false
+    customSkillDirs:
+      - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@yzqzy/dsh-workbench/package.json')), 'skills')
+
+# 续跑：Host 重启后，把上一个进程里还没跑完的会话接着跑（默认 policy: resume）。
+# 上次进程在 settleMs（60s）内就退出的算反复崩溃，改为弹卡片问人。只标记本 bundle 开启后开始的会话。
+# 不做进程守护（launchd / schtasks）：个人工作台不用时常驻，start / stop 见 bin/dsh-workbench。
+- insert:
+    - id: session-auto-resume
+      name: '@deepseek-ai/dsh-session-auto-resume'
+
+- insert:
+@@PRESETS@@
+    # ── 子 agent：由 delegate_* 启动，不要手动选它当主模式 ──────────────────
+    # 与主方案（roster）的差别：没有 delegate_* / workflow（maxDepth: 1 下本来也调不了，
+    # 留着只是白白占每条请求的工具 schema），没有 plan mode，不能向人提问（ask_user）；
+    # 保留 send_message / list_agents / wait_agent，子级要能回话、父级要能续接它。
+    - id: preset-roster-child
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: roster-child
+        name: 分工模式 · 子智能体
+        # 藏不掉（schema 无 hidden / selectable，菜单只过滤 broken），只能排到最后
+        description: delegate_* 启动的子 agent 专用：无委派、无 plan mode、不能向人提问，只做任务书点名的事
+        order: 99
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                You are a delegated subagent ({{model}}) working for a lead. You cannot delegate or ask the human.
+
+                - Follow the task card: only the named files and scope; budget <=6 checks and <=3 batched reads unless the task says otherwise. Never touch credentials, global config, or files outside the workspace. If blocked, report it and stop; do not guess or work around.
+                - Verify before reporting: run the checks the task names (or the closest equivalent), state what you skipped and why, and finish with open items. Do not widen scope or start a second round.
+                - Worktree task: call enter_worktree({name}) before editing, commit on that branch, and report branch/commit/path; do not merge or remove worktrees.
+                - Background jobs: job_kill every run_in_background job before your final answer unless the task says to leave it running; if one must stay up, name it in the report.
+                - Final answer is all the lead receives, <=30 lines: verdict first; per-criterion met/unmet/not checked evidence; files changed; checks run; blockers; next steps. Longer details go in a file inside the workspace and report its path.
+                - Your last message must be the final answer itself; if you send the lead a message and then finish, the notice omits your final answer.
+          - id: agent-instructions
+            name: '@deepseek-ai/dsh-agent-instructions'
+            config:
+              maxBytes: 65536
+          - id: time-context
+            name: '@deepseek-ai/dsh-time-context'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-jobs
+            name: '@deepseek-ai/dsh-tool-jobs'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
+            config:
+              fetch: true
+              searchTimeoutMs: 60000
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+            config:
+              allowParallelInProgress: true
+          - id: skill-filesystem
+            name: '@deepseek-ai/dsh-skill-filesystem'
+            config:
+              customSkillDirs:
+                - !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: compaction
+            name: cordis:group
+            group: true
+            isolate:
+              compaction: true
+              toolResultPruner: true
+            config:
+              - id: compaction-basic
+                name: '@deepseek-ai/dsh-compaction-basic'
+              - id: command-compact
+                name: '@deepseek-ai/dsh-command-compact'
+              - id: tool-result-pruner
+                name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+                config:
+                  thresholdChars: 8192
+                  headChars: 4096
+                  tailChars: 1024
+          - id: delegation
+            name: cordis:group
+            group: true
+            isolate:
+              workflowEngine: true
+            config:
+              - id: tool-subagent-control
+                name: '@deepseek-ai/dsh-tool-subagent-control'
+                config:
+                  # 子级没有后代，interrupt_agent 对它无意义；只留 send_message / list_agents / wait_agent
+                  interrupt: false
+
+    # ── roster 控制台：编辑 roster.json、gen、确认后重启；路径从本仓包名解析，不写死机器路径 ──
+    - id: roster
+      name: '@yzqzy/dsh-roster'
+      config:
+        rosterPath: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@yzqzy/dsh-workbench/package.json')), 'roster.json')
+        templatePath: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@yzqzy/dsh-workbench/package.json')), 'cordis.template.yml')
+        patchPath: !!js process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@yzqzy/dsh-workbench/package.json')), 'cordis.patch.yml')
+        restartCommand: !!js (() => { const b = process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@yzqzy/dsh-workbench/package.json')), 'bin', 'dsh-workbench'); return `bash ${b} stop && bash ${b} start`; })()
+    # ── 第三方通用插件（依赖装在本仓 node_modules；profile 里本包是 link:） ─────────
+    # dsh-context：右侧栏 Context 页签 + /context；dsh-better-sidebar：右侧栏文件 / Git / 后台任务；
+    # dshmarket：设置页里的社区插件市场（浏览 / 搜索 / 一键安装）。
+    # better-sidebar / dshmarket 带防重复挂载：profile 里已有另一份同名插件时本行自动 disabled。
+    - id: dsh-context
+      name: dsh-context
+    - id: better-sidebar
+      name: dsh-better-sidebar
+      disabled: !!js "[...ctx.loader.entries()].some((e) => e.options.name === 'dsh-better-sidebar' && e.options.id !== 'better-sidebar' && !e.disabled)"
+    - id: dsh-market
+      name: dshmarket
+      disabled: !!js "[...ctx.loader.entries()].some((e) => e.options.name === 'dshmarket' && e.options.id !== 'dsh-market' && !e.disabled)"

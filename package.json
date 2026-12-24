@@ -1,0 +1,48 @@
+{
+  "name": "@yzqzy/dsh-roster",
+  "version": "0.1.0",
+  "description": "角色编排：roster.json 定义多份角色表（每个 delegate_* 槽的职责、默认模型、思考深度），gen 从包内骨架生成会话模式（preset）；左侧页面编辑，确认后重启应用。",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "dsh-roster": "./gen.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./gen": "./gen.mjs",
+    "./seed": "./seed.mjs",
+    "./package.json": "./package.json",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "gen.mjs",
+    "index.js",
+    "seed.mjs",
+    "cordis.patch.yml",
+    "client.js",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "templates"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-api-remotes"
+      ]
+    }
+  }
+}
