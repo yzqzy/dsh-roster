@@ -17,7 +17,7 @@
   "roster.init": "初始化文件",
   "roster.initDone": "已写入：",
     "roster.tagApplied": "已应用",
-    "roster.appliedHint": "当前运行的配置与磁盘一致",
+    "roster.appliedHint": "当前应用的方案（新会话默认）",
     "roster.pendingChanges": "有改动待应用",
     "roster.pendingChangesHint": "当前运行的配置与磁盘不一致；应用并重启后生效",
     "roster.tagUnsaved": "未保存",

@@ -169,7 +169,7 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 
 | 路由 | 请求 | 成功（200） | 失败 |
 | --- | --- | --- | --- |
-| `/dsh-roster/read` | — | `{ ok, configured, roster, dirty, applied, childPreset, seed, presets }` | — |
+| `/dsh-roster/read` | — | `{ ok, configured, roster, dirty, applied, appliedDefault, childPreset, seed, presets }` | — |
 | `/dsh-roster/save` | `application/json` body `{ "roster": … }`，上限 64 KiB | `{ ok: true, changed, warnings }` | `400` 校验不过 `{ ok:false, errors, warnings }`；`400` / `413` body 非法 / 超限；`415` content-type 非 JSON |
 | `/dsh-roster/init` | `application/json` body `{ "dir": …, "force": … }`——两者都可省 | `{ ok: true, written, skipped }`——把 `roster.json`（内置示例 + `childPreset: ""`）、`cordis.template.yml` 和 `child.yml` 写进 `dir`（缺省 = `patchPath` 同目录）；已存在的文件跳过，除非 `force` | 未配置且未给 `dir` → `400 { ok:false, error }` |
 | `/dsh-roster/preflight` | — | `{ ok, dirty, errors, sessions, subagents, hasRestartCommand }` | — |
@@ -177,7 +177,7 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 | `/dsh-roster/seed` | — | `{ ok: true, seed }`——内置示例方案 | — |
 | `/dsh-roster/consume-applied` | — | `{ ok: true, appliedAt }`——读完即删 marker | — |
 
-全部路由通用：非 owner → `403`；非 POST → `405`；handler 抛错 → `500 { ok:false, error }`。未配置时 `read` 返回 `configured: false`，`roster` / `dirty` / `applied` 为 `null`，`childPreset` 为 `''`。`presets` 是可用的子智能体 preset id 列表。`applied` 是整份 patch 级（当前磁盘与宿主启动时加载的逐字节一致），页面据此在方案列表头显示全局状态「已应用 / 有改动待应用」。`sessions` / `subagents` 目前恒为 `null`（没有能安全注入的计数服务），页面显示「未知」。
+全部路由通用：非 owner → `403`；非 POST → `405`；handler 抛错 → `500 { ok:false, error }`。未配置时 `read` 返回 `configured: false`，`roster` / `dirty` / `applied` / `appliedDefault` 为 `null`，`childPreset` 为 `''`。`presets` 是可用的子智能体 preset id 列表。`applied` 是整份 patch 级（当前磁盘与宿主启动时加载的逐字节一致），磁盘未应用时列表头显示「有改动待应用」；`appliedDefault` 是启动快照里 `agent-preset-registry` 的 `default`，即当前运行中、新会话默认使用的方案（也是列表行内「已应用」标记的来源，读不出为 `null`）。`sessions` / `subagents` 目前恒为 `null`（没有能安全注入的计数服务），页面显示「未知」。
 
 ## 首次使用
 
@@ -189,7 +189,7 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 
 页面注册在左侧菜单，是独立于会话的全局视图。
 
-- **左列：** 方案列表列出保存的全部方案（可切换的备选配置）；点击行选中要编辑/应用的方案（单一选中高亮，初始选中当前 `default` 对应的方案）。行内只标「未保存」（该方案草稿与已保存版本不同，逐方案判断）；列表头是整份配置的全局状态「已应用 / 有改动待应用」。点「应用」时选中的方案成为默认方案并生成唯一会话模式，其余方案留在 `roster.json` 里备选，不占菜单。可增删方案，也可复制方案（深拷贝角色表、规则与计划模式，紧接源方案插入，名称带「副本」，新 id 可随时改）。
+- **左列：** 方案列表列出保存的全部方案（可切换的备选配置）；点击行选中要编辑/应用的方案（单一选中高亮，初始选中当前 `default` 对应的方案）。行内「已应用」只标当前运行配置里的默认方案（宿主启动快照读出的 `appliedDefault`，全列表唯一，悬停「当前应用的方案（新会话默认）」），「未保存」标该方案草稿与已保存版本不同（逐方案判断）；列表头只在整份配置与磁盘不一致时提示「有改动待应用」（悬停：应用并重启后生效）。选中方案与已应用方案可以不同：选中的是下一次「应用」要切换到的方案，点「应用」后生效，已应用标记随之移动。其余方案留在 `roster.json` 里备选，不占菜单。可增删方案，也可复制方案（深拷贝角色表、规则与计划模式，紧接源方案插入，名称带「副本」，新 id 可随时改）。
 - **右侧：**「基本信息」（`id`、`name`、`order`、「计划模式」、「主 agent 规则」）、「子智能体模式」（默认「与主 agent 相同」）和角色表——`name`、`description`、`writes`、`provider`、`model`、`effort`。provider / model / effort 是可选下拉，数据来自运行中的 DSH 已配置的模型；effort 跟随所选模型。
 - **空态：**「从示例创建 / 新建方案 / 初始化文件」三个按钮。
 - **应用：** 位于右栏底部，是唯一的主操作（没有单独的保存按钮）。点击「应用」= 校验草稿、把当前选中的方案设为 `default`、写 `roster.json`、跑 `gen`、预检 patch 一致性与 `restartCommand`，再弹**一个**确认框，说明改了什么、会中断什么。校验 / 预检失败在页面内显示错误，不重启；确认后以脱离服务进程组的方式运行 `restartCommand`，页面等服务回来后自动刷新。已与运行配置一致（没有改动且选中方案就是当前默认）时禁用并提示无需应用。

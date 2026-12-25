@@ -220,11 +220,10 @@ check('新交互文案键在两个 locale 中都存在',
   MODEL_KEYS.filter(key => !(key in zh) || !(key in en)).join(', '));
 const unusedModel = MODEL_KEYS.filter(key => !usedKeys.includes(key));
 check('新交互文案键都被 t() 使用', unusedModel.length === 0, unusedModel.join(', '));
-check('列内不再有 radio / 默认按钮；行内只标「未保存」；没有生效方案区 / appliedDefault',
+check('列内不再有 radio / 默认按钮；没有生效方案区 / 逐方案 appliedIds',
   !source.includes('roster-radio')
   && !source.includes('setDefault')
-  && source.includes('state.unsaved ? h(\'span\', { className: `${S.tag} ${S.tagUnsaved}` }, t(\'roster.tagUnsaved\')) : null,')
-  && !source.includes('appliedDefault')
+  && source.includes('state.unsaved ? h(\'span\', { className: `${S.tag} ${S.tagUnsaved}` }, t(\'roster.tagUnsaved\')) : null)')
   && !source.includes('defaultLabel')
   && !source.includes('defaultHint')
   && !source.includes('tagRunningDefault')
@@ -245,14 +244,15 @@ check('无单独保存按钮与保存状态；仅「应用」按钮，已一致�
   && source.includes('const canApply = loadState.stage === \'ready\' && saved !== null && !applyUpToDate;')
   && source.includes("t('apply.upToDate')")
   && source.includes('disabled: !canApply || applyBusy'));
-check('整份「已应用 / 有改动待应用」只在列表头，行内不再有已应用 / 待生效标签',
-  source.includes('h(\'div\', { className: S.listHead }')
-  && source.includes('saved !== null && saved.applied === true')
+check('行内「已应用」只标当前运行配置的默认方案（appliedDefault）；列表头只在未应用时提示「有改动待应用」',
+  source.includes('const runningDefault = saved !== null && typeof saved.appliedDefault === \'string\' ? saved.appliedDefault : null;')
+  && source.includes('isApplied: runningDefault !== null && entry.id === runningDefault,')
   && source.includes("t('roster.appliedHint')")
   && source.includes("t('roster.tagApplied')")
+  && source.includes('state.isApplied || state.unsaved')
+  && source.includes('state.isApplied\n                        ? h(\'span\', { className: `${S.tag} ${S.tagApplied}`, title: t(\'roster.appliedHint\') }, t(\'roster.tagApplied\'))')
   && source.includes("t('roster.pendingChanges')")
-  && !source.includes('state.isApplied')
-  && !source.includes('state.isDefault'));
+  && source.includes('saved !== null && saved.applied === false'));
 check('未保存按方案逐一对比（samePlan），不再只看当前选中行',
   source.includes('function samePlan(a, b) {')
   && source.includes('const savedById = saved !== null ? new Map(')

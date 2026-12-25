@@ -30,7 +30,7 @@ window.__ModuleLoader__.load({
       "roster.init": "初始化文件",
       "roster.initDone": "已写入：",
       "roster.tagApplied": "已应用",
-      "roster.appliedHint": "当前运行的配置与磁盘一致",
+      "roster.appliedHint": "当前应用的方案（新会话默认）",
       "roster.pendingChanges": "有改动待应用",
       "roster.pendingChangesHint": "当前运行的配置与磁盘不一致；应用并重启后生效",
       "roster.tagUnsaved": "未保存",
@@ -107,7 +107,7 @@ window.__ModuleLoader__.load({
       "roster.init": "Initialize files",
       "roster.initDone": "Written: ",
       "roster.tagApplied": "Applied",
-      "roster.appliedHint": "Running config matches disk",
+      "roster.appliedHint": "Currently applied plan (default for new sessions)",
       "roster.pendingChanges": "Changes pending apply",
       "roster.pendingChangesHint": "Running config differs from disk; apply and restart to activate",
       "roster.tagUnsaved": "Unsaved",
@@ -393,6 +393,7 @@ window.__ModuleLoader__.load({
 .roster-row-text{flex:1;min-width:0}
 .roster-row-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .roster-row-id{color:var(--dsw-alias-label-tertiary);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.roster-row-tags{display:flex;align-items:center;gap:4px;flex-shrink:0}
 .roster-detail-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
 .roster-meta-row{display:flex;gap:12px;flex-wrap:wrap}
 .roster-field{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -465,6 +466,7 @@ window.__ModuleLoader__.load({
       rowText: 'roster-row-text',
       rowName: 'roster-row-name',
       rowId: 'roster-row-id',
+      rowTags: 'roster-row-tags',
       detailCol: 'roster-detail-col',
       metaRow: 'roster-meta-row',
       field: 'roster-field',
@@ -735,6 +737,7 @@ window.__ModuleLoader__.load({
             roster,
             dirty: data.dirty,
             applied: data.applied === true || data.applied === false ? data.applied : null,
+            appliedDefault: typeof data.appliedDefault === 'string' && data.appliedDefault !== '' ? data.appliedDefault : null,
           });
           setDraft(roster);
           const keepId = typeof preferred?.id === 'string' ? preferred.id : '';
@@ -945,9 +948,11 @@ window.__ModuleLoader__.load({
       const applyBusy = applyState.stage === 'busy' || applyState.stage === 'confirm' || applyState.stage === 'restarting' || applyState.stage === 'timeout';
       const lightIssues = loadState.stage === 'ready' && draft !== null ? lightCheck(draft) : [];
       const unknownOf = (value) => (value === null || value === undefined ? t('apply.unknown') : String(value));
-      // 行内只标「未保存」（该方案草稿与已保存版本不同，逐方案判断）；整份配置是否已应用由列表头表达。
+      // 行内状态：「已应用」只标当前运行配置的默认方案（唯一）；「未保存」按方案逐一对比草稿与已保存版本。
       const savedById = saved !== null ? new Map(saved.roster.rosters.map(savedItem => [savedItem.id, savedItem])) : new Map();
+      const runningDefault = saved !== null && typeof saved.appliedDefault === 'string' ? saved.appliedDefault : null;
       const rowStateOf = (entry) => ({
+        isApplied: runningDefault !== null && entry.id === runningDefault,
         unsaved: saved === null || !savedById.has(entry.id) || !samePlan(entry, savedById.get(entry.id)),
       });
 
@@ -1020,11 +1025,9 @@ window.__ModuleLoader__.load({
           h('div', { className: S.listCol },
             h('div', { className: S.listHead },
               h('div', { className: S.listTitle }, t('roster.listTitle')),
-              saved !== null && saved.applied === true
-                ? h('span', { className: `${S.tag} ${S.tagApplied}`, title: t('roster.appliedHint') }, t('roster.tagApplied'))
-                : saved !== null && saved.applied === false
-                  ? h('span', { className: `${S.tag} ${S.tagPending}`, title: t('roster.pendingChangesHint') }, t('roster.pendingChanges'))
-                  : null),
+              saved !== null && saved.applied === false
+                ? h('span', { className: `${S.tag} ${S.tagPending}`, title: t('roster.pendingChangesHint') }, t('roster.pendingChanges'))
+                : null),
             draft.rosters.length === 0 ? h('div', { className: S.muted }, t('roster.empty')) : null,
             draft.rosters.map((entry, index) => {
               const state = rowStateOf(entry);
@@ -1039,7 +1042,13 @@ window.__ModuleLoader__.load({
                 h('div', { className: S.rowText },
                   h('div', { className: S.rowName }, entry.name !== '' ? entry.name : '—'),
                   h('div', { className: S.rowId }, entry.id !== '' ? entry.id : '—')),
-                state.unsaved ? h('span', { className: `${S.tag} ${S.tagUnsaved}` }, t('roster.tagUnsaved')) : null,
+                state.isApplied || state.unsaved
+                  ? h('div', { className: S.rowTags },
+                      state.isApplied
+                        ? h('span', { className: `${S.tag} ${S.tagApplied}`, title: t('roster.appliedHint') }, t('roster.tagApplied'))
+                        : null,
+                      state.unsaved ? h('span', { className: `${S.tag} ${S.tagUnsaved}` }, t('roster.tagUnsaved')) : null)
+                  : null,
                 h('div', { className: S.rowActions },
                   h('button', {
                     className: S.copyBtn,

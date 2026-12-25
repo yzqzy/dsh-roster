@@ -17,7 +17,7 @@
   "roster.init": "Initialize files",
   "roster.initDone": "Written: ",
     "roster.tagApplied": "Applied",
-    "roster.appliedHint": "Running config matches disk",
+    "roster.appliedHint": "Currently applied plan (default for new sessions)",
     "roster.pendingChanges": "Changes pending apply",
     "roster.pendingChangesHint": "Running config differs from disk; apply and restart to activate",
     "roster.tagUnsaved": "Unsaved",
