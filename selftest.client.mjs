@@ -212,31 +212,38 @@ check('保存后刷新按 id 恢复选中（找不到再退回原索引 / 0）',
 
 // 13. 交互模型：行内只有编辑选中 + 草稿状态；默认在右侧设置；列表头是全局「已应用 / 有改动待应用」
 const MODEL_KEYS = ['roster.tagApplied', 'roster.appliedHint', 'roster.pendingChanges', 'roster.pendingChangesHint',
-  'roster.tagDefault', 'roster.defaultLabel', 'roster.defaultHint', 'apply.upToDate'];
+  'roster.tagDefault', 'roster.defaultLabel', 'roster.defaultHint', 'apply.upToDate', 'apply.unsavedHint'];
 check('新交互文案键在两个 locale 中都存在',
   MODEL_KEYS.every(key => key in zh && key in en),
   MODEL_KEYS.filter(key => !(key in zh) || !(key in en)).join(', '));
 const unusedModel = MODEL_KEYS.filter(key => !usedKeys.includes(key));
 check('新交互文案键都被 t() 使用', unusedModel.length === 0, unusedModel.join(', '));
-check('行内不再有 radio / appliedIds；默认在右侧设置，列表头是全局应用状态',
+check('行内不再有 radio / appliedIds；默认在右侧设置',
   !source.includes('roster-radio')
   && !source.includes('appliedIds')
   && source.includes('onClick: () => setDefault(selIndex)')
   && source.includes("t('roster.defaultLabel')")
-  && source.includes("t('roster.tagDefault')")
-  && source.includes('h(\'div\', { className: S.listHead }')
+  && source.includes("t('roster.tagDefault')"));
+check('行内「已应用」只标运行中的默认方案（appliedDefault），草稿改默认时另标「默认」',
+  source.includes('const runningDefault = saved !== null && typeof saved.appliedDefault === \'string\' ? saved.appliedDefault : null;')
+  && source.includes('isApplied: runningDefault !== null && entry.id === runningDefault,')
   && source.includes("t('roster.appliedHint')")
-  && source.includes("t('roster.pendingChanges')"));
+  && source.includes('state.isDefault && !state.isApplied')
+  && source.includes("t('roster.pendingChanges')")
+  && source.includes('h(\'div\', { className: S.listHead }'));
 check('未保存按方案逐一对比（samePlan），不再只看当前选中行',
   source.includes('function samePlan(a, b) {')
   && source.includes('const savedById = saved !== null ? new Map(')
   && source.includes('const rowStateOf = (entry) => ({')
   && source.includes('!samePlan(entry, savedById.get(entry.id))')
   && !source.includes('draftDirty && index === selIndex'));
-check('已应用时禁用「应用」按钮并说明无需应用',
+check('已应用时禁用「应用」按钮并说明无需应用；未保存时按钮旁显示先保存提示',
   source.includes('const alreadyApplied = saved !== null && saved.applied === true;')
   && source.includes('&& !alreadyApplied;')
+  && source.includes('const applyUpToDate = alreadyApplied && saved !== null && saved.dirty === false && !draftDirty;')
+  && source.includes("t('apply.unsavedHint')")
   && source.includes("t('apply.upToDate')")
+  && source.includes('className: applyUpToDate ? S.muted : S.noticeWarn')
   && source.includes('disabled: !canApply || applyBusy'));
 check('删除方案后选中项跟着收敛',
   source.includes('const nextSelected = index < current ? current - 1')

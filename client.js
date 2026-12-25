@@ -34,7 +34,7 @@ window.__ModuleLoader__.load({
       "roster.init": "初始化文件",
       "roster.initDone": "已写入：",
       "roster.tagApplied": "已应用",
-      "roster.appliedHint": "当前运行的配置与磁盘一致",
+      "roster.appliedHint": "当前运行中的默认方案",
       "roster.pendingChanges": "有改动待应用",
       "roster.pendingChangesHint": "当前运行的配置与磁盘不一致；应用并重启后生效",
       "roster.tagUnsaved": "未保存",
@@ -81,6 +81,7 @@ window.__ModuleLoader__.load({
       "catalog.fallback": "模型目录不可用，provider / model / effort 以文本输入",
       "apply.gateHint": "先保存，生成物一致后才能应用",
       "apply.upToDate": "已与运行配置一致，无需应用",
+      "apply.unsavedHint": "有未保存修改：先点「保存」再应用",
       "apply.confirmTitle": "确认重启",
       "apply.summary": "本次写入内容",
       "apply.rosterCount": "方案数",
@@ -127,7 +128,7 @@ window.__ModuleLoader__.load({
       "roster.init": "Initialize files",
       "roster.initDone": "Written: ",
       "roster.tagApplied": "Applied",
-      "roster.appliedHint": "Running config matches disk",
+      "roster.appliedHint": "The default plan currently running",
       "roster.pendingChanges": "Changes pending apply",
       "roster.pendingChangesHint": "Running config differs from disk; apply and restart to activate",
       "roster.tagUnsaved": "Unsaved",
@@ -174,6 +175,7 @@ window.__ModuleLoader__.load({
       "catalog.fallback": "Model catalog unavailable — provider / model / effort fall back to text inputs",
       "apply.gateHint": "Save first; apply needs the generated patch in sync",
       "apply.upToDate": "Already matches the running config; nothing to apply",
+      "apply.unsavedHint": "Unsaved changes: Save first, then Apply",
       "apply.confirmTitle": "Confirm restart",
       "apply.summary": "What will be written",
       "apply.rosterCount": "plans",
@@ -767,11 +769,12 @@ window.__ModuleLoader__.load({
           setPresets(Array.isArray(data.presets) ? data.presets.filter(id => typeof id === 'string') : []);
           const roster = normalizeRoster(data.roster !== null && typeof data.roster === 'object' ? data.roster : {});
           setSeedState(data.seed !== null && typeof data.seed === 'object' && !Array.isArray(data.seed) ? normalizeRoster(data.seed) : null);
-          // applied：整份 patch 是否与服务正在跑的一致（列表头全局状态：已应用 / 有改动待应用）
+          // applied：整份 patch 是否与服务正在跑的一致（列表头待应用提示）；appliedDefault：当前运行的默认方案
           setSaved({
             roster,
             dirty: data.dirty,
             applied: data.applied === true || data.applied === false ? data.applied : null,
+            appliedDefault: typeof data.appliedDefault === 'string' && data.appliedDefault !== '' ? data.appliedDefault : null,
           });
           setDraft(roster);
           const keepId = typeof preferred?.id === 'string' ? preferred.id : '';
@@ -979,18 +982,21 @@ window.__ModuleLoader__.load({
       const draftDirty = loadState.stage === 'ready' && saved !== null && !sameRoster(draft, saved.roster);
       const alreadyApplied = saved !== null && saved.applied === true;
       const canApply = loadState.stage === 'ready' && saved !== null && saved.dirty === false && !draftDirty && !alreadyApplied;
-      const applyBlockedTitle = alreadyApplied && saved !== null && saved.dirty === false && !draftDirty
-        ? t('apply.upToDate') : t('apply.gateHint');
+      const applyUpToDate = alreadyApplied && saved !== null && saved.dirty === false && !draftDirty;
+      const applyBlockedTitle = applyUpToDate
+        ? t('apply.upToDate') : draftDirty ? t('apply.unsavedHint') : t('apply.gateHint');
       const applyBusy = applyState.stage === 'busy' || applyState.stage === 'confirm' || applyState.stage === 'restarting' || applyState.stage === 'timeout';
       const saving = saveState.stage === 'busy';
       const lightIssues = loadState.stage === 'ready' && draft !== null ? lightCheck(draft) : [];
       const selIndex = draft === null ? 0 : (selected >= 0 && selected < draft.rosters.length ? selected : Math.max(0, draft.rosters.length - 1));
       const unknownOf = (value) => (value === null || value === undefined ? t('apply.unknown') : String(value));
-      // 行内只标草稿状态（「默认」「未保存」），是否已应用由列表头的全局状态表达；
-      // 未保存按方案逐一对比草稿与已保存版本，不再只看当前选中行。
+      // 行内状态：「已应用」只标当前运行配置的默认方案（唯一）；「默认」标草稿里新选但尚未应用的默认方案；
+      // 「未保存」按方案逐一对比草稿与已保存版本，不再只看当前选中行。整份配置待应用由列表头提示。
       const savedById = saved !== null ? new Map(saved.roster.rosters.map(savedItem => [savedItem.id, savedItem])) : new Map();
+      const runningDefault = saved !== null && typeof saved.appliedDefault === 'string' ? saved.appliedDefault : null;
       const rowStateOf = (entry) => ({
         isDefault: entry.id !== '' && draft !== null && draft.default === entry.id,
+        isApplied: runningDefault !== null && entry.id === runningDefault,
         unsaved: saved === null || !savedById.has(entry.id) || !samePlan(entry, savedById.get(entry.id)),
       });
 
@@ -1084,11 +1090,9 @@ window.__ModuleLoader__.load({
           h('div', { className: S.listCol },
             h('div', { className: S.listHead },
               h('div', { className: S.listTitle }, t('roster.listTitle')),
-              saved !== null && saved.applied === true
-                ? h('span', { className: `${S.tag} ${S.tagApplied}`, title: t('roster.appliedHint') }, t('roster.tagApplied'))
-                : saved !== null && saved.applied === false
-                  ? h('span', { className: `${S.tag} ${S.tagPending}`, title: t('roster.pendingChangesHint') }, t('roster.pendingChanges'))
-                  : null),
+              saved !== null && saved.applied === false
+                ? h('span', { className: `${S.tag} ${S.tagPending}`, title: t('roster.pendingChangesHint') }, t('roster.pendingChanges'))
+                : null),
             draft.rosters.length === 0 ? h('div', { className: S.muted }, t('roster.empty')) : null,
             draft.rosters.map((entry, index) => {
               const state = rowStateOf(entry);
@@ -1103,9 +1107,14 @@ window.__ModuleLoader__.load({
                 h('div', { className: S.rowText },
                   h('div', { className: S.rowName }, entry.name !== '' ? entry.name : '—'),
                   h('div', { className: S.rowId }, entry.id !== '' ? entry.id : '—')),
-                state.isDefault || state.unsaved
+                state.isApplied || state.isDefault || state.unsaved
                   ? h('div', { className: S.rowTags },
-                      state.isDefault ? h('span', { className: `${S.tag} ${S.tagDefault}` }, t('roster.tagDefault')) : null,
+                      state.isApplied
+                        ? h('span', { className: `${S.tag} ${S.tagApplied}`, title: t('roster.appliedHint') }, t('roster.tagApplied'))
+                        : null,
+                      state.isDefault && !state.isApplied
+                        ? h('span', { className: `${S.tag} ${S.tagDefault}` }, t('roster.tagDefault'))
+                        : null,
                       state.unsaved ? h('span', { className: `${S.tag} ${S.tagUnsaved}` }, t('roster.tagUnsaved')) : null)
                   : null,
                 h('div', { className: S.rowActions },
@@ -1222,6 +1231,9 @@ window.__ModuleLoader__.load({
                 saving ? t('toolbar.saving') : t('toolbar.save')),
               h(Button, { disabled: !canApply || applyBusy, title: canApply ? undefined : applyBlockedTitle, onClick: () => { void startApply(); } },
                 applyBusy ? t('toolbar.applying') : t('toolbar.apply')),
+              canApply || applyBusy
+                ? null
+                : h('span', { className: applyUpToDate ? S.muted : S.noticeWarn }, applyBlockedTitle),
               lightIssues.length > 0
                 ? h('span', { className: S.noticeWarn, title: lightIssues.join('\n') }, `${t('light.precheck')}: ${lightIssues.length}`)
                 : null),
