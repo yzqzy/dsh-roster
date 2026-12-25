@@ -210,40 +210,33 @@ check('保存后刷新按 id 恢复选中（找不到再退回原索引 / 0）',
   && source.includes('setSelected(byId >= 0 ? byId : fallback)')
   && source.includes('await refresh({ id: draft.rosters[selIndex]?.id ?? \'\', index: selIndex });'));
 
-// 13. 交互模型：行内只有编辑选中 + 草稿状态；默认在右侧设置；列表头是全局「已应用 / 有改动待应用」
+// 13. 简化交互：行前 radio 选默认方案（同时选中该行），行内只标「未保存」；列表头是整份配置全局状态
 const MODEL_KEYS = ['roster.tagApplied', 'roster.appliedHint', 'roster.pendingChanges', 'roster.pendingChangesHint',
-  'roster.tagRunningDefault', 'roster.runningDefaultHint',
-  'roster.tagPendingDefault', 'roster.pendingDefaultHint',
-  'roster.defaultLabel', 'roster.defaultHint', 'apply.upToDate', 'apply.unsavedHint'];
+  'roster.tagUnsaved', 'roster.setDefault', 'apply.upToDate', 'apply.unsavedHint'];
 check('新交互文案键在两个 locale 中都存在',
   MODEL_KEYS.every(key => key in zh && key in en),
   MODEL_KEYS.filter(key => !(key in zh) || !(key in en)).join(', '));
 const unusedModel = MODEL_KEYS.filter(key => !usedKeys.includes(key));
 check('新交互文案键都被 t() 使用', unusedModel.length === 0, unusedModel.join(', '));
-check('行内不再有 radio / appliedIds；默认在右侧设置',
-  !source.includes('roster-radio')
-  && !source.includes('appliedIds')
-  && source.includes('onClick: () => setDefault(selIndex)')
-  && source.includes("t('roster.defaultLabel')")
-  && source.includes("t('roster.defaultHint')"));
-check('文案体现「生效方案」：只有生效方案生成会话模式，切换需保存 + 应用',
-  zh['roster.defaultLabel'] === '生效方案' && en['roster.defaultLabel'] === 'Active plan'
-  && zh['roster.setDefault'] === '设为生效' && en['roster.setDefault'] === 'Make active'
-  && zh['roster.tagRunningDefault'] === '生效中' && en['roster.tagRunningDefault'] === 'Active'
-  && zh['roster.defaultHint'].includes('只有生效方案') && en['roster.defaultHint'].includes('Only the active plan'));
-check('整份「已应用 / 有改动待应用」在列表头；行内「当前默认」只标运行中默认，草稿改默认另标「待生效」',
+check('方案行前 radio 选默认并选中该行；行内只标「未保存」；移除生效方案区与 appliedDefault',
+  source.includes('className: entry.id !== \'\' && draft.default === entry.id ? `${S.radio} ${S.radioChecked}` : S.radio')
+  && source.includes('onClick: (e) => { e.stopPropagation(); setDefault(index); setSelected(index); }')
+  && source.includes("t('roster.setDefault')")
+  && source.includes('state.unsaved ? h(\'span\', { className: `${S.tag} ${S.tagUnsaved}` }, t(\'roster.tagUnsaved\')) : null,')
+  && !source.includes('appliedDefault')
+  && !source.includes('defaultLabel')
+  && !source.includes('defaultHint')
+  && !source.includes('tagRunningDefault')
+  && !source.includes('tagPendingDefault')
+  && !source.includes('appliedIds'));
+check('整份「已应用 / 有改动待应用」只在列表头，行内不再有已应用 / 待生效标签',
   source.includes('h(\'div\', { className: S.listHead }')
   && source.includes('saved !== null && saved.applied === true')
   && source.includes("t('roster.appliedHint')")
   && source.includes("t('roster.tagApplied')")
   && source.includes("t('roster.pendingChanges')")
-  && source.includes("t('roster.tagRunningDefault')")
-  && source.includes("t('roster.tagPendingDefault')")
-  && source.includes("t('roster.pendingDefaultHint')")
-  && source.includes('const runningDefault = saved !== null && typeof saved.appliedDefault === \'string\' ? saved.appliedDefault : null;')
-  && source.includes('isApplied: runningDefault !== null && entry.id === runningDefault,')
-  && source.includes("t('roster.appliedHint')")
-  && source.includes('state.isDefault && !state.isApplied'));
+  && !source.includes('state.isApplied')
+  && !source.includes('state.isDefault'));
 check('未保存按方案逐一对比（samePlan），不再只看当前选中行',
   source.includes('function samePlan(a, b) {')
   && source.includes('const savedById = saved !== null ? new Map(')

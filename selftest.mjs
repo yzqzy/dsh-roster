@@ -461,8 +461,8 @@ async function hostGroup() {
       assert.strictEqual(empty.rosterPath, undefined, 'config 为 null/undefined 不抛');
       assert.deepStrictEqual(
         readState(empty),
-        { configured: false, roster: null, childPreset: '', dirty: null, applied: null, appliedDefault: null },
-        '三项缺任一 → configured:false / roster:null / childPreset:"" / dirty:null / appliedDefault:null',
+        { configured: false, roster: null, childPreset: '', dirty: null, applied: null },
+        '三项缺任一 → configured:false / roster:null / childPreset:"" / dirty:null',
       );
     }
 
@@ -476,9 +476,6 @@ async function hostGroup() {
     const { createHash } = await import('node:crypto');
     const loadedFp = createHash('sha256').update(generated).digest('hex');
     assert.strictEqual(readState(cfg, loadedFp).applied, true, 'patch 与启动快照相同 → applied:true');
-    assert.strictEqual(readState(cfg, loadedFp).appliedDefault, null, '只有指纹没有快照文本 → appliedDefault:null');
-    const loadedSnapshot = { fingerprint: loadedFp, text: generated };
-    assert.strictEqual(readState(cfg, loadedSnapshot).appliedDefault, 'roster', '启动快照里 agent-preset-registry default → appliedDefault');
     writeFileSync(patchPath, `${generated}\n# 未应用的改动\n`);
     const afterEdit = readState(cfg, loadedFp);
     assert.strictEqual(afterEdit.applied, false, '保存了未应用的改动 → applied:false');
@@ -579,7 +576,7 @@ async function hostGroup() {
         : undefined),
     };
     const loadedText = readFileSync(patchPath, 'utf8');
-    registerRoutes(ctx, cfg, { fingerprint: createHash('sha256').update(loadedText).digest('hex'), text: loadedText });
+    registerRoutes(ctx, cfg, createHash('sha256').update(loadedText).digest('hex'));
     assert.strictEqual(registered.length, 7, '注册恰好 7 条路由');
     assert.deepStrictEqual(
       registered.map(route => route.path),
@@ -608,7 +605,6 @@ async function hostGroup() {
     assert.strictEqual(payload.configured, true, 'read 响应带 configured');
     assert.strictEqual(payload.dirty, false);
     assert.strictEqual(payload.applied, true, 'read 响应带 applied，与启动快照一致 → true');
-    assert.strictEqual(payload.appliedDefault, 'roster', 'read 响应带 appliedDefault（启动快照里的 default）');
     assert.deepStrictEqual(payload.presets, ['standard', 'roster-child'], 'read 响应 presets 来自 agentPresets.list()，过滤 broken');
     assert.strictEqual(payload.childPreset, 'roster-child', 'read 响应带 childPreset（fixture roster 顶层值）');
   } finally {
