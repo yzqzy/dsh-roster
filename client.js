@@ -18,10 +18,6 @@ window.__ModuleLoader__.load({
       "status.unconfiguredDesc": "在插件配置（Config）里补齐以下字段后刷新本页：",
       "status.configFields": "需要的配置字段",
       "status.configHint": "rosterPath 指向 roster.json，templatePath 指向补丁模板，patchPath 是 gen 生成的 cordis.patch.yml。",
-      "status.paths": "配置字段",
-      "status.lastSave": "上次保存",
-      "dirty.true": "有未保存修改",
-      "dirty.false": "无未保存修改",
       "roster.listTitle": "方案列表",
       "roster.new": "新建方案",
       "roster.copy": "复制",
@@ -38,10 +34,9 @@ window.__ModuleLoader__.load({
       "roster.pendingChanges": "有改动待应用",
       "roster.pendingChangesHint": "当前运行的配置与磁盘不一致；应用并重启后生效",
       "roster.tagUnsaved": "未保存",
-      "roster.setDefault": "设为默认",
       "roster.metaTitle": "基本信息",
       "roster.id": "id",
-      "roster.idHint": "id 是 preset / slot 的标识，随时可修改；保存并应用后生效",
+      "roster.idHint": "id 是 preset / slot 的标识，随时可修改；应用后生效",
       "roster.name": "名称",
       "roster.order": "排序",
       "roster.planMode": "计划模式",
@@ -63,22 +58,13 @@ window.__ModuleLoader__.load({
       "roles.colModel": "model",
       "roles.colEffort": "effort",
       "roles.modelPlaceholder": "不预设",
-      "toolbar.save": "保存",
-      "toolbar.saving": "保存中…",
       "toolbar.apply": "应用",
       "toolbar.applying": "应用中…",
-      "save.saved": "已保存",
-      "save.changedTrue": "生成物已更新",
-      "save.changedFalse": "生成物无变化",
-      "save.failed": "保存失败",
-      "save.warnings": "警告",
       "error.network": "请求失败",
       "error.boundary": "页面出错",
       "error.reload": "重新加载",
       "catalog.fallback": "模型目录不可用，provider / model / effort 以文本输入",
-      "apply.gateHint": "先保存，生成物一致后才能应用",
       "apply.upToDate": "已与运行配置一致，无需应用",
-      "apply.unsavedHint": "有未保存修改：先点「保存」再应用",
       "apply.confirmTitle": "确认重启",
       "apply.summary": "本次写入内容",
       "apply.rosterCount": "方案数",
@@ -92,7 +78,7 @@ window.__ModuleLoader__.load({
       "apply.restarting": "重启中…",
       "apply.timeout": "超时，请确认 DSH 宿主已重启后重试",
       "apply.retry": "重试",
-      "apply.preflightFailed": "重启前检查未通过",
+      "apply.preflightFailed": "无法应用",
       "apply.appliedPrefix": "已应用",
       "confirm.deleteTitle": "删除方案",
       "confirm.deleteBody": "该方案及其角色将从草稿移除，保存后生效。",
@@ -109,10 +95,6 @@ window.__ModuleLoader__.load({
       "status.unconfiguredDesc": "Fill in the following Config fields of this plugin, then refresh this page:",
       "status.configFields": "Required config fields",
       "status.configHint": "rosterPath points to roster.json, templatePath to the patch template, and patchPath is the generated cordis.patch.yml.",
-      "status.paths": "Config fields",
-      "status.lastSave": "Last save",
-      "dirty.true": "Unsaved changes",
-      "dirty.false": "No unsaved changes",
       "roster.listTitle": "Plans",
       "roster.new": "New plan",
       "roster.copy": "Copy",
@@ -129,10 +111,9 @@ window.__ModuleLoader__.load({
       "roster.pendingChanges": "Changes pending apply",
       "roster.pendingChangesHint": "Running config differs from disk; apply and restart to activate",
       "roster.tagUnsaved": "Unsaved",
-      "roster.setDefault": "Set as default",
       "roster.metaTitle": "Basics",
       "roster.id": "id",
-      "roster.idHint": "The id identifies the preset / slots; you can change it at any time and it takes effect after save + apply",
+      "roster.idHint": "The id identifies the preset / slots; you can change it at any time and it takes effect after Apply",
       "roster.name": "Name",
       "roster.order": "Order",
       "roster.planMode": "Plan mode",
@@ -154,22 +135,13 @@ window.__ModuleLoader__.load({
       "roles.colModel": "model",
       "roles.colEffort": "effort",
       "roles.modelPlaceholder": "Not preset",
-      "toolbar.save": "Save",
-      "toolbar.saving": "Saving…",
       "toolbar.apply": "Apply",
       "toolbar.applying": "Applying…",
-      "save.saved": "Saved",
-      "save.changedTrue": "patch updated",
-      "save.changedFalse": "patch unchanged",
-      "save.failed": "Save failed",
-      "save.warnings": "Warnings",
       "error.network": "Request failed",
       "error.boundary": "Something went wrong",
       "error.reload": "Reload",
       "catalog.fallback": "Model catalog unavailable — provider / model / effort fall back to text inputs",
-      "apply.gateHint": "Save first; apply needs the generated patch in sync",
       "apply.upToDate": "Already matches the running config; nothing to apply",
-      "apply.unsavedHint": "Unsaved changes: Save first, then Apply",
       "apply.confirmTitle": "Confirm restart",
       "apply.summary": "What will be written",
       "apply.rosterCount": "plans",
@@ -183,7 +155,7 @@ window.__ModuleLoader__.load({
       "apply.restarting": "Restarting…",
       "apply.timeout": "Timed out — check that the DSH host restarted, then retry",
       "apply.retry": "Retry",
-      "apply.preflightFailed": "Preflight failed",
+      "apply.preflightFailed": "Could not apply",
       "apply.appliedPrefix": "Applied at",
       "confirm.deleteTitle": "Delete plan",
       "confirm.deleteBody": "The plan and its roles are removed from the draft; saving makes it permanent.",
@@ -421,8 +393,6 @@ window.__ModuleLoader__.load({
 .roster-row-text{flex:1;min-width:0}
 .roster-row-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .roster-row-id{color:var(--dsw-alias-label-tertiary);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.roster-radio{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--dsw-alias-label-tertiary);flex-shrink:0;padding:0;background:transparent;cursor:pointer}
-.roster-radio-checked{border-color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-state-business-primary);box-shadow:inset 0 0 0 2.5px var(--dsw-alias-bg-layer-1)}
 .roster-detail-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
 .roster-meta-row{display:flex;gap:12px;flex-wrap:wrap}
 .roster-field{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -495,8 +465,6 @@ window.__ModuleLoader__.load({
       rowText: 'roster-row-text',
       rowName: 'roster-row-name',
       rowId: 'roster-row-id',
-      radio: 'roster-radio',
-      radioChecked: 'roster-radio-checked',
       detailCol: 'roster-detail-col',
       metaRow: 'roster-meta-row',
       field: 'roster-field',
@@ -714,7 +682,6 @@ window.__ModuleLoader__.load({
       const [loadState, setLoadState] = React.useState({ stage: 'loading' });
       const [saved, setSaved] = React.useState(null);
       const [draft, setDraft] = React.useState(null);
-      const [saveState, setSaveState] = React.useState({ stage: 'idle' });
       const [applyState, setApplyState] = React.useState({ stage: 'idle' });
       const [deleteTarget, setDeleteTarget] = React.useState(null);
       const [selected, setSelected] = React.useState(0);
@@ -773,7 +740,9 @@ window.__ModuleLoader__.load({
           const keepId = typeof preferred?.id === 'string' ? preferred.id : '';
           const keepIndex = Number.isInteger(preferred?.index) ? preferred.index : -1;
           const byId = keepId === '' ? -1 : roster.rosters.findIndex(item => item.id === keepId);
-          const fallback = keepIndex >= 0 && keepIndex < roster.rosters.length ? keepIndex : 0;
+          const defaultIndex = roster.rosters.findIndex(item => item.id === roster.default);
+          const fallback = keepIndex >= 0 && keepIndex < roster.rosters.length
+            ? keepIndex : (defaultIndex >= 0 ? defaultIndex : 0);
           setSelected(byId >= 0 ? byId : fallback);
           setLoadState({ stage: 'ready' });
         } catch (err) {
@@ -836,12 +805,6 @@ window.__ModuleLoader__.load({
 
       // 顶层字段（childPreset）：只改 draft 顶层，不动 rosters。
       const patchTopLevel = (key, value) => setDraft((prev) => (prev === null ? prev : { ...prev, [key]: value }));
-
-      const setDefault = (index) => setDraft((prev) => {
-        if (prev === null || index < 0 || index >= prev.rosters.length) return prev;
-        const id = prev.rosters[index].id;
-        return id === '' ? prev : { ...prev, default: id };
-      });
 
       const patchRole = (rosterIndex, roleIndex, patch) => setDraft((prev) => {
         if (prev === null) return prev;
@@ -972,57 +935,43 @@ window.__ModuleLoader__.load({
       };
 
       // ---- 派生状态 ----
-      const draftDirty = loadState.stage === 'ready' && saved !== null && !sameRoster(draft, saved.roster);
-      const alreadyApplied = saved !== null && saved.applied === true;
-      const canApply = loadState.stage === 'ready' && saved !== null && saved.dirty === false && !draftDirty && !alreadyApplied;
-      const applyUpToDate = alreadyApplied && saved !== null && saved.dirty === false && !draftDirty;
-      const applyBlockedTitle = applyUpToDate
-        ? t('apply.upToDate') : draftDirty ? t('apply.unsavedHint') : t('apply.gateHint');
-      const applyBusy = applyState.stage === 'busy' || applyState.stage === 'confirm' || applyState.stage === 'restarting' || applyState.stage === 'timeout';
-      const saving = saveState.stage === 'busy';
-      const lightIssues = loadState.stage === 'ready' && draft !== null ? lightCheck(draft) : [];
       const selIndex = draft === null ? 0 : (selected >= 0 && selected < draft.rosters.length ? selected : Math.max(0, draft.rosters.length - 1));
+      const targetId = draft === null ? '' : (draft.rosters[selIndex]?.id ?? '');
+      const applyPayload = draft === null ? null : normalizeRoster({ ...draft, default: targetId });
+      const draftChanged = loadState.stage === 'ready' && saved !== null && applyPayload !== null && !sameRoster(applyPayload, saved.roster);
+      const applyUpToDate = saved !== null && saved.dirty === false && saved.applied === true && !draftChanged;
+      const canApply = loadState.stage === 'ready' && saved !== null && !applyUpToDate;
+      const applyBlockedTitle = t('apply.upToDate');
+      const applyBusy = applyState.stage === 'busy' || applyState.stage === 'confirm' || applyState.stage === 'restarting' || applyState.stage === 'timeout';
+      const lightIssues = loadState.stage === 'ready' && draft !== null ? lightCheck(draft) : [];
       const unknownOf = (value) => (value === null || value === undefined ? t('apply.unknown') : String(value));
-      // 行内只标「未保存」（该方案草稿与已保存版本不同，逐方案判断）；默认方案由行前 radio 表示，
-      // 整份配置是否已应用由列表头表达。「未保存」不再只看当前选中行。
+      // 行内只标「未保存」（该方案草稿与已保存版本不同，逐方案判断）；整份配置是否已应用由列表头表达。
       const savedById = saved !== null ? new Map(saved.roster.rosters.map(savedItem => [savedItem.id, savedItem])) : new Map();
       const rowStateOf = (entry) => ({
         unsaved: saved === null || !savedById.has(entry.id) || !samePlan(entry, savedById.get(entry.id)),
       });
 
       // ---- 动作 ----
-      const doSave = async () => {
-        if (draft === null) return;
-        setSaveState({ stage: 'busy' });
-        try {
-          const data = await api.save(normalizeRoster(draft));
-          const changed = data !== null && typeof data === 'object' && data.changed === true;
-          const warnings = data !== null && Array.isArray(data.warnings) ? data.warnings : [];
-          setSaveState({ stage: 'ok', changed, warnings });
-          showToast(`${t('save.saved')} · ${changed ? t('save.changedTrue') : t('save.changedFalse')}`);
-          await refresh({ id: draft.rosters[selIndex]?.id ?? '', index: selIndex });
-        } catch (err) {
-          setSaveState({
-            stage: 'fail',
-            errors: err?.networkError === true ? [t('error.network')]
-              : Array.isArray(err?.errors) && err.errors.length > 0 ? err.errors
-              : [String(err?.message ?? err)],
-            warnings: err?.warnings ?? [],
-          });
-        }
-      };
-
       const startApply = async () => {
         setApplyState({ stage: 'busy' });
+        if (applyPayload === null) return;
         try {
+          // 应用即生效：先保存当前草稿（默认方案 = 当前选中的方案），再预检并确认重启。
+          await api.save(applyPayload);
+          await refresh({ id: targetId, index: selIndex });
           const gate = await api.preflight();
           if (gate === null || typeof gate !== 'object' || gate.ok !== true) {
-            setApplyState({ stage: 'preflightFailed', errors: Array.isArray(gate?.errors) ? gate.errors : [t('error.network')] });
+            setApplyState({ stage: 'preflightFailed', errors: Array.isArray(gate?.errors) && gate.errors.length > 0 ? gate.errors : [t('error.network')] });
             return;
           }
           setApplyState({ stage: 'confirm', gate });
         } catch (err) {
-          setApplyState({ stage: 'preflightFailed', errors: [err?.networkError === true ? t('error.network') : String(err?.message ?? err)] });
+          setApplyState({
+            stage: 'preflightFailed',
+            errors: err?.networkError === true ? [t('error.network')]
+              : Array.isArray(err?.errors) && err.errors.length > 0 ? err.errors
+              : [String(err?.message ?? err)],
+          });
         }
       };
 
@@ -1058,12 +1007,6 @@ window.__ModuleLoader__.load({
 
       const item = draft.rosters[selIndex];
 
-      const saveErrors = saveState.stage === 'fail' && Array.isArray(saveState.errors) && saveState.errors.length > 0
-        ? h('div', { className: S.errorPanel }, saveState.errors.join('\n'))
-        : null;
-      const saveWarnings = Array.isArray(saveState.warnings) && saveState.warnings.length > 0
-        ? h('div', { className: S.warnPanel }, `${t('save.warnings')}:\n${saveState.warnings.join('\n')}`)
-        : null;
       const preflightErrors = applyState.stage === 'preflightFailed'
         ? h('div', { className: S.panelStack },
             h('div', { className: S.cardTitle }, t('apply.preflightFailed')),
@@ -1072,9 +1015,6 @@ window.__ModuleLoader__.load({
 
       return h('div', { className: S.page },
         h('style', null, CSS_TEXT),
-        saveErrors !== null || saveWarnings !== null
-          ? h('div', { className: S.panelStack }, saveErrors, saveWarnings)
-          : null,
         preflightErrors,
         h('div', { className: S.main },
           h('div', { className: S.listCol },
@@ -1096,12 +1036,6 @@ window.__ModuleLoader__.load({
                 tabIndex: 0,
                 onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') setSelected(index); },
               },
-                h('button', {
-                  className: entry.id !== '' && draft.default === entry.id ? `${S.radio} ${S.radioChecked}` : S.radio,
-                  title: t('roster.setDefault'),
-                  'aria-label': t('roster.setDefault'),
-                  onClick: (e) => { e.stopPropagation(); setDefault(index); setSelected(index); },
-                }),
                 h('div', { className: S.rowText },
                   h('div', { className: S.rowName }, entry.name !== '' ? entry.name : '—'),
                   h('div', { className: S.rowId }, entry.id !== '' ? entry.id : '—')),
@@ -1209,27 +1143,15 @@ window.__ModuleLoader__.load({
                   h('td', null, h(Button, { title: t('roles.delete'), onClick: () => removeRole(selIndex, roleIndex) }, '×')))))),
               h('div', null, h(Button, { onClick: () => addRole(selIndex) }, t('roles.add')))),
             h('div', { className: `${S.toolbar} ${S.toolbarBottom}` },
-              h(Button, { kind: 'primary', disabled: saving, onClick: () => { void doSave(); } },
-                saving ? t('toolbar.saving') : t('toolbar.save')),
-              h(Button, { disabled: !canApply || applyBusy, title: canApply ? undefined : applyBlockedTitle, onClick: () => { void startApply(); } },
+              h(Button, { kind: 'primary', disabled: !canApply || applyBusy, title: canApply ? undefined : applyBlockedTitle, onClick: () => { void startApply(); } },
                 applyBusy ? t('toolbar.applying') : t('toolbar.apply')),
               canApply || applyBusy
                 ? null
-                : h('span', { className: applyUpToDate ? S.muted : S.noticeWarn }, applyBlockedTitle),
+                : h('span', { className: S.muted }, applyBlockedTitle),
               lightIssues.length > 0
                 ? h('span', { className: S.noticeWarn, title: lightIssues.join('\n') }, `${t('light.precheck')}: ${lightIssues.length}`)
                 : null),
             )),
-        h('div', { className: S.statusBar },
-          h('span', { className: S.statusItem },
-            h('span', { className: draftDirty ? `${S.dot} ${S.dotDirty}` : `${S.dot} ${S.dotClean}` }),
-            draftDirty ? t('dirty.true') : t('dirty.false')),
-          h('span', { className: S.statusItem }, `${t('status.lastSave')}: ${
-            saveState.stage === 'ok' ? `${t('save.saved')} · ${saveState.changed ? t('save.changedTrue') : t('save.changedFalse')}`
-              : saveState.stage === 'fail' ? t('save.failed')
-              : saveState.stage === 'busy' ? t('toolbar.saving')
-              : '—'}`),
-          h('span', { className: S.statusItem }, `${t('status.paths')}: rosterPath · templatePath · patchPath`)),
         // 确认重启弹窗：写入摘要 + 未知会话计数 + 中断提醒
         applyState.stage === 'confirm' ? h(Modal, {
           title: t('apply.confirmTitle'),

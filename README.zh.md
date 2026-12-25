@@ -30,7 +30,7 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
 
 1. `roster.json` 是方案、角色及其默认模型的唯一真源。
 2. `dsh-roster gen` 把应用目录的主段模板（宿主配置 + `@@PRESETS@@`）和包内骨架（通用 lead persona、精简工具列表、每个角色一个带 `modelSelection: true`、角色预设了模型时再带默认 `agentOptions` 的 `delegate_<role>` 槽）合成 bundle 的 `cordis.patch.yml`。`--check` 在内存里重新生成，磁盘上的文件漂移了就失败。
-3. 重启后默认方案对应的那个 preset 已注册；备选方案不生成 preset，只在控制台里保存。**切换默认方案、改角色或结构性修改都要「保存 → 应用」并重启**；运行中 lead 临时换模型仍可在每次调用传 provider / model / effort，方案里的值只是默认。
+3. 重启后默认方案对应的那个 preset 已注册；备选方案不生成 preset，只在控制台里保存。**选中要用的方案后点「应用」（自动保存、预检、确认重启）就会切换/生效**；运行中 lead 临时换模型仍可在每次调用传 provider / model / effort，方案里的值只是默认。
 4. 「角色编排」页面编辑 `roster.json`、跑 `gen`，并在确认后重启应用。
 
 ## 快速开始
@@ -65,7 +65,7 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
 
    该命令通过你的 shell 执行，须能重启服务本 profile 的**整个 DSH 宿主**（不只是本插件），用你系统上能跑的命令。
 
-   相对路径相对 profile 目录解析，绝对路径原样保留。插件零依赖、不声明 Config schema，由 `resolveConfig` 手工校验（非字符串按缺省处理）。没有 `restartCommand` 时控制台仍可保存和生成，但「应用」不可点。
+   相对路径相对 profile 目录解析，绝对路径原样保留。插件零依赖、不声明 Config schema，由 `resolveConfig` 手工校验（非字符串按缺省处理）。没有 `restartCommand` 时「应用」会在保存并生成后停在预检失败，不会重启。
 
 3. 在应用目录跑 `node /path/to/dsh-roster/gen.mjs init`——应用目录就是一个 DSH bundle 根（已有的 bundle；或你自己的目录）。新目录要先补一个 `package.json`：`"name"`、`"private": true` 和 `"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }`；`dsh plugin add` 靠它加载生成的 patch。`init` 写 `roster.json`（内置示例 + `childPreset: ""`）、主段模板 `cordis.template.yml`（见[模板](#模板)）和可选的专用子级 preset `child.yml`。模板不带任何 provider：把你的 provider 行补进主段（配置了 key 的话，基础包的 DeepSeek provider 也能直接用）。手写亦可——preset / slot 骨架在包内，不用你写。
 
@@ -81,7 +81,7 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
    dsh plugin --profile <profile> add /path/to/your-app
    ```
 
-6. 在左侧菜单打开「角色编排」。「保存」写 `roster.json` 并重新生成 patch；「应用」预检、确认一次、重启。
+6. 在左侧菜单打开「角色编排」。选中方案后点「应用」：校验并写 `roster.json`（`default` 设为当前选中的方案）、重新生成 patch、预检、确认一次后重启。
 
 ## roster 文件
 
@@ -107,9 +107,9 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
 
 | 字段 | 规则 |
 | --- | --- |
-| `default` | 默认方案的 `id`，必须存在。只有它渲染成会话模式（preset）；其余方案留在 `roster.json` 里备选，切换时改这个值再保存 + 应用。 |
+| `default` | 默认方案的 `id`，必须存在。只有它渲染成会话模式（preset）；其余方案留在 `roster.json` 里备选，控制台里点「应用」时自动设为当前选中的方案。 |
 | `childPreset` | 可选，页面显示为「子智能体模式」。所有 `delegate_*` 槽的 `agentPreset`：专用子级 preset 的 id（`[a-z][a-z0-9-]*`）。空 / 缺省 =「与主 agent 相同」：槽里不渲染该行，子级继承父 preset。 |
-| `rosters[].id` | `[a-z][a-z0-9-]*`。即 preset 的 `id`；patch 条目为 `preset-<id>`。控制台里随时可改（不再在保存后锁定），保存并应用后生效；改默认方案或子智能体模式指向的 id 时，对应顶层引用会同步跟到新 id。 |
+| `rosters[].id` | `[a-z][a-z0-9-]*`。即 preset 的 `id`；patch 条目为 `preset-<id>`。控制台里随时可改，应用后生效；改默认方案或子智能体模式指向的 id 时，对应顶层引用会同步跟到新 id。 |
 | `rosters[].name` | 显示在 preset 菜单里的方案名。裸标量：受下方 YAML 安全规则约束。 |
 | `rosters[].order` | 默认方案在 preset 菜单里的顺序，小的在前（备选方案不生成 preset）。 |
 | `rosters[].leadRules` | 可选。每条一段——渲染成 persona 里编号的 `Rules:` 块，紧跟通用纪律句之后。每条单行：禁换行、禁 `@@`。空 / 缺省 = 整块不渲染。 |
@@ -183,16 +183,16 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 
 全新应用目录的路径：`dsh plugin add` 装好插件 → 在应用目录跑 `node /path/to/dsh-roster/gen.mjs init`（或打开「角色编排」，点空态的「初始化文件」按钮——它跑的是同一个 `init`）→ 编辑 `cordis.template.yml`：模板不带任何 provider，把你的 providers 补进主段（需要专用子级时，把 `child.yml` 的块挂进主段并在 roster.json 顶层写 `childPreset`）→ 生成（`node /path/to/dsh-roster/gen.mjs gen`，bundle 里通常配成 `npm run gen`）→ 把应用目录作为 bundle 装进 profile（`dsh plugin --profile <profile> add <应用目录>`；已经装好则可跳过）→ 重启 DSH。之后在左侧菜单打开「角色编排」日常编辑。
 
-独立安装还没有 `roster.json` 时，控制台空态提供「从示例创建 / 新建方案 / 初始化文件」。「从示例创建」会载入内置示例方案——五个角色、只含结构，provider / model / effort 全部留空。三个字段整体可选，示例可以直接保存：留空的角色不预设模型，由 lead 每次调用现场挑。填充时两个建议：reviewer 用与 writer 不同家族的模型，看得见 writer 自己看不见的问题；lead 也可以在调用里传 provider / model / effort 临时升级某个角色（比如 coder）。「保存」通过校验后才写 `roster.json` 并重新生成 patch。
+独立安装还没有 `roster.json` 时，控制台空态提供「从示例创建 / 新建方案 / 初始化文件」。「从示例创建」会载入内置示例方案——五个角色、只含结构，provider / model / effort 全部留空。三个字段整体可选，示例可以直接应用：留空的角色不预设模型，由 lead 每次调用现场挑。填充时两个建议：reviewer 用与 writer 不同家族的模型，看得见 writer 自己看不见的问题；lead 也可以在调用里传 provider / model / effort 临时升级某个角色（比如 coder）。「应用」通过校验后才写 `roster.json`、重新生成 patch 并确认重启。
 
 ## 控制台
 
 页面注册在左侧菜单，是独立于会话的全局视图。
 
-- **左列：** 方案列表列出保存的全部方案（可切换的备选配置）；点击行切换右侧编辑对象，行前 radio 选默认方案（同时选中该行）。行内只标「未保存」（该方案草稿与已保存版本不同，逐方案判断）；列表头是整份配置的全局状态「已应用 / 有改动待应用」。**只有默认方案会生成会话模式**，其余方案留在 `roster.json` 里备选，不占菜单。可增删方案，也可复制方案（深拷贝角色表、规则与计划模式，紧接源方案插入，名称带「副本」，新 id 可随时改）。
+- **左列：** 方案列表列出保存的全部方案（可切换的备选配置）；点击行选中要编辑/应用的方案（单一选中高亮，初始选中当前 `default` 对应的方案）。行内只标「未保存」（该方案草稿与已保存版本不同，逐方案判断）；列表头是整份配置的全局状态「已应用 / 有改动待应用」。点「应用」时选中的方案成为默认方案并生成唯一会话模式，其余方案留在 `roster.json` 里备选，不占菜单。可增删方案，也可复制方案（深拷贝角色表、规则与计划模式，紧接源方案插入，名称带「副本」，新 id 可随时改）。
 - **右侧：**「基本信息」（`id`、`name`、`order`、「计划模式」、「主 agent 规则」）、「子智能体模式」（默认「与主 agent 相同」）和角色表——`name`、`description`、`writes`、`provider`、`model`、`effort`。provider / model / effort 是可选下拉，数据来自运行中的 DSH 已配置的模型；effort 跟随所选模型。
 - **空态：**「从示例创建 / 新建方案 / 初始化文件」三个按钮。
-- **保存 / 应用：** 位于右栏底部。「保存」校验、写 `roster.json`、跑 `gen`；校验错误原地显示，什么都不写。「应用」只在生成的 patch 已同步、且尚未与运行配置一致时可点；禁用时按钮旁直接显示原因（未保存修改 → 先点「保存」、生成物不一致 → 先保存、已与运行配置一致 → 无需应用）。点击后先预检 patch 一致性与 `restartCommand`，再弹**一个**确认框，说明改了什么、会中断什么。确认后以脱离服务进程组的方式运行 `restartCommand`；页面等服务回来后自动刷新。切换默认方案只改草稿，需「保存 → 应用」并重启后生效，菜单里的会话模式也从旧方案替换成新方案。
+- **应用：** 位于右栏底部，是唯一的主操作（没有单独的保存按钮）。点击「应用」= 校验草稿、把当前选中的方案设为 `default`、写 `roster.json`、跑 `gen`、预检 patch 一致性与 `restartCommand`，再弹**一个**确认框，说明改了什么、会中断什么。校验 / 预检失败在页面内显示错误，不重启；确认后以脱离服务进程组的方式运行 `restartCommand`，页面等服务回来后自动刷新。已与运行配置一致（没有改动且选中方案就是当前默认）时禁用并提示无需应用。
 
 重启是用户动作。插件不注册任何 agent 工具，agent 永远无法触发它。
 

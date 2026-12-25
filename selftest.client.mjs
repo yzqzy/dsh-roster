@@ -203,25 +203,25 @@ check('复制按钮样式存在（roster-copy-btn 中性色，不沿用危险 ho
   && source.includes('.roster-copy-btn:hover{color:var(--dsw-alias-label-primary)}')
   && source.includes("copyBtn: 'roster-copy-btn'"));
 
-// 12. 保存后保留当前选中的方案（refresh 按 id 恢复，而不是重置到第一个）
-check('保存后刷新按 id 恢复选中（找不到再退回原索引 / 0）',
+// 12. 应用保存后保留当前选中的方案（refresh 按 id 恢复，而不是重置到第一个）
+check('应用保存后刷新按 id 恢复选中（找不到再退回原索引 / 0）',
   source.includes('const refresh = React.useCallback(async (preferred = null) => {')
   && source.includes('const byId = keepId === \'\' ? -1 : roster.rosters.findIndex(item => item.id === keepId);')
+  && source.includes('const defaultIndex = roster.rosters.findIndex(item => item.id === roster.default);')
   && source.includes('setSelected(byId >= 0 ? byId : fallback)')
-  && source.includes('await refresh({ id: draft.rosters[selIndex]?.id ?? \'\', index: selIndex });'));
+  && source.includes('await refresh({ id: targetId, index: selIndex });'));
 
-// 13. 简化交互：行前 radio 选默认方案（同时选中该行），行内只标「未保存」；列表头是整份配置全局状态
+// 13. 简化流程：选中方案 = 要应用的方案；应用 = 保存草稿 + 预检 + 确认重启；无单独保存/默认控件
 const MODEL_KEYS = ['roster.tagApplied', 'roster.appliedHint', 'roster.pendingChanges', 'roster.pendingChangesHint',
-  'roster.tagUnsaved', 'roster.setDefault', 'apply.upToDate', 'apply.unsavedHint'];
+  'roster.tagUnsaved', 'apply.upToDate'];
 check('新交互文案键在两个 locale 中都存在',
   MODEL_KEYS.every(key => key in zh && key in en),
   MODEL_KEYS.filter(key => !(key in zh) || !(key in en)).join(', '));
 const unusedModel = MODEL_KEYS.filter(key => !usedKeys.includes(key));
 check('新交互文案键都被 t() 使用', unusedModel.length === 0, unusedModel.join(', '));
-check('方案行前 radio 选默认并选中该行；行内只标「未保存」；移除生效方案区与 appliedDefault',
-  source.includes('className: entry.id !== \'\' && draft.default === entry.id ? `${S.radio} ${S.radioChecked}` : S.radio')
-  && source.includes('onClick: (e) => { e.stopPropagation(); setDefault(index); setSelected(index); }')
-  && source.includes("t('roster.setDefault')")
+check('列内不再有 radio / 默认按钮；行内只标「未保存」；没有生效方案区 / appliedDefault',
+  !source.includes('roster-radio')
+  && !source.includes('setDefault')
   && source.includes('state.unsaved ? h(\'span\', { className: `${S.tag} ${S.tagUnsaved}` }, t(\'roster.tagUnsaved\')) : null,')
   && !source.includes('appliedDefault')
   && !source.includes('defaultLabel')
@@ -229,6 +229,21 @@ check('方案行前 radio 选默认并选中该行；行内只标「未保存」
   && !source.includes('tagRunningDefault')
   && !source.includes('tagPendingDefault')
   && !source.includes('appliedIds'));
+check('应用即生效：以当前选中方案的 id 作 default 保存草稿，再预检确认重启',
+  source.includes('const targetId = draft === null ? \'\' : (draft.rosters[selIndex]?.id ?? \'\');')
+  && source.includes('const applyPayload = draft === null ? null : normalizeRoster({ ...draft, default: targetId });')
+  && source.includes('await api.save(applyPayload);')
+  && source.includes('await refresh({ id: targetId, index: selIndex });')
+  && source.includes('const gate = await api.preflight();'));
+check('无单独保存按钮与保存状态；仅「应用」按钮，已一致时禁用并提示无需应用',
+  !source.includes('doSave')
+  && !source.includes('saveState')
+  && !source.includes('toolbar.save')
+  && source.includes("t('toolbar.apply')")
+  && source.includes('const applyUpToDate = saved !== null && saved.dirty === false && saved.applied === true && !draftChanged;')
+  && source.includes('const canApply = loadState.stage === \'ready\' && saved !== null && !applyUpToDate;')
+  && source.includes("t('apply.upToDate')")
+  && source.includes('disabled: !canApply || applyBusy'));
 check('整份「已应用 / 有改动待应用」只在列表头，行内不再有已应用 / 待生效标签',
   source.includes('h(\'div\', { className: S.listHead }')
   && source.includes('saved !== null && saved.applied === true')
@@ -243,14 +258,6 @@ check('未保存按方案逐一对比（samePlan），不再只看当前选中�
   && source.includes('const rowStateOf = (entry) => ({')
   && source.includes('!samePlan(entry, savedById.get(entry.id))')
   && !source.includes('draftDirty && index === selIndex'));
-check('已应用时禁用「应用」按钮并说明无需应用；未保存时按钮旁显示先保存提示',
-  source.includes('const alreadyApplied = saved !== null && saved.applied === true;')
-  && source.includes('&& !alreadyApplied;')
-  && source.includes('const applyUpToDate = alreadyApplied && saved !== null && saved.dirty === false && !draftDirty;')
-  && source.includes("t('apply.unsavedHint')")
-  && source.includes("t('apply.upToDate')")
-  && source.includes('className: applyUpToDate ? S.muted : S.noticeWarn')
-  && source.includes('disabled: !canApply || applyBusy'));
 check('删除方案后选中项跟着收敛',
   source.includes('const nextSelected = index < current ? current - 1')
   && source.includes('setSelected(nextSelected)'));
