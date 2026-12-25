@@ -73,9 +73,6 @@ window.__ModuleLoader__.load({
       "apply.summary": "本次写入内容",
       "apply.rosterCount": "方案数",
       "apply.roleUnit": "角色",
-      "apply.sessions": "会话",
-      "apply.subagents": "子 agent",
-      "apply.unknown": "未知",
       "apply.interruptNotice": "主会话自动续跑；其他会话的子级与在跑的 shell 任务会被中断",
       "apply.cancel": "取消",
       "apply.confirm": "确定重启",
@@ -154,9 +151,6 @@ window.__ModuleLoader__.load({
       "apply.summary": "What will be written",
       "apply.rosterCount": "plans",
       "apply.roleUnit": "roles",
-      "apply.sessions": "Sessions",
-      "apply.subagents": "Subagents",
-      "apply.unknown": "unknown",
       "apply.interruptNotice": "The main session auto-resumes; sub-level sessions and running shell tasks of other sessions will be interrupted",
       "apply.cancel": "Cancel",
       "apply.confirm": "Restart now",
@@ -957,7 +951,6 @@ window.__ModuleLoader__.load({
       const applyBlockedTitle = t('apply.upToDate');
       const applyBusy = applyState.stage === 'busy' || applyState.stage === 'confirm' || applyState.stage === 'restarting' || applyState.stage === 'timeout';
       const lightIssues = loadState.stage === 'ready' && draft !== null ? lightCheck(draft) : [];
-      const unknownOf = (value) => (value === null || value === undefined ? t('apply.unknown') : String(value));
       // 行内状态：「已应用」只标当前运行配置的默认方案（唯一）；「未保存」按方案逐一对比草稿与已保存版本。
       const savedById = saved !== null ? new Map(saved.roster.rosters.map(savedItem => [savedItem.id, savedItem])) : new Map();
       const runningDefault = saved !== null && typeof saved.appliedDefault === 'string' ? saved.appliedDefault : null;
@@ -986,12 +979,23 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const startApply = async () => {
+      // 应用流程：本地预检 → 确认框；确认后才保存草稿（default = 当前选中方案）、预检并重启。取消不改磁盘。
+      const startApply = () => {
+        if (applyPayload === null) return;
+        setSaveError(null);
+        const issues = lightCheck(applyPayload);
+        if (issues.length > 0) {
+          setApplyState({ stage: 'preflightFailed', errors: issues });
+          return;
+        }
+        setApplyState({ stage: 'confirm', gate: null });
+      };
+
+      const confirmApply = async () => {
         setApplyState({ stage: 'busy' });
         if (applyPayload === null) return;
         setSaveError(null);
         try {
-          // 应用即生效：先保存当前草稿（默认方案 = 当前选中的方案），再预检并确认重启。
           await api.save(applyPayload);
           await refresh({ id: targetId, index: selIndex });
           const gate = await api.preflight();
@@ -999,23 +1003,9 @@ window.__ModuleLoader__.load({
             setApplyState({ stage: 'preflightFailed', errors: Array.isArray(gate?.errors) && gate.errors.length > 0 ? gate.errors : [t('error.network')] });
             return;
           }
-          setApplyState({ stage: 'confirm', gate });
-        } catch (err) {
-          setApplyState({
-            stage: 'preflightFailed',
-            errors: err?.networkError === true ? [t('error.network')]
-              : Array.isArray(err?.errors) && err.errors.length > 0 ? err.errors
-              : [String(err?.message ?? err)],
-          });
-        }
-      };
-
-      const confirmApply = async () => {
-        setApplyState({ stage: 'busy' });
-        try {
           const data = await api.apply();
           if (data === null || typeof data !== 'object' || data.ok !== true) {
-            setApplyState({ stage: 'preflightFailed', errors: Array.isArray(data?.errors) ? data.errors : [t('error.network')] });
+            setApplyState({ stage: 'preflightFailed', errors: Array.isArray(data?.errors) && data.errors.length > 0 ? data.errors : [t('error.network')] });
             return;
           }
           setApplyState({ stage: 'restarting' });
@@ -1190,7 +1180,7 @@ window.__ModuleLoader__.load({
             h('div', { className: `${S.toolbar} ${S.toolbarBottom}` },
               h(Button, { disabled: saveBusy || applyBusy, onClick: () => { void doSave(); } },
                 saveBusy ? t('toolbar.saving') : t('toolbar.save')),
-              h(Button, { kind: 'primary', disabled: !canApply || applyBusy || saveBusy, title: canApply ? undefined : applyBlockedTitle, onClick: () => { void startApply(); } },
+              h(Button, { kind: 'primary', disabled: !canApply || applyBusy || saveBusy, title: canApply ? undefined : applyBlockedTitle, onClick: () => { startApply(); } },
                 applyBusy ? t('toolbar.applying') : t('toolbar.apply')),
               canApply || applyBusy || saveBusy
                 ? null
@@ -1212,8 +1202,6 @@ window.__ModuleLoader__.load({
             h('div', { className: S.summaryLine }, `${t('apply.rosterCount')}: ${draft.rosters.length}`),
             draft.rosters.map((entry, index) => h('div', { className: S.summaryLine, key: `roster-${index}` },
               `${entry.id !== '' ? entry.id : '—'}: ${entry.roles.length} ${t('apply.roleUnit')}`))),
-          h('div', null, `${t('apply.sessions')}: ${unknownOf(applyState.gate?.sessions)}`),
-          h('div', null, `${t('apply.subagents')}: ${unknownOf(applyState.gate?.subagents)}`),
           h('div', { className: S.noticeWarn }, t('apply.interruptNotice'))) : null,
         // 删除 roster 的小确认弹窗
         deleteTarget !== null ? h(Modal, {

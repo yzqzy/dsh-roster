@@ -229,12 +229,21 @@ check('列内不再有 radio / 默认按钮；没有生效方案区 / 逐方案 
   && !source.includes('tagRunningDefault')
   && !source.includes('tagPendingDefault')
   && !source.includes('appliedIds'));
-check('应用即生效：以当前选中方案的 id 作 default 保存草稿，再预检确认重启',
-  source.includes('const targetId = draft === null ? \'\' : (draft.rosters[selIndex]?.id ?? \'\');')
+check('应用流程：先本地预检 → 确认框；确认后才保存草稿（default=选中方案）、预检并重启',
+  source.includes('const startApply = () => {')
+  && source.includes('const issues = lightCheck(applyPayload);')
+  && source.includes("setApplyState({ stage: 'confirm', gate: null });")
+  && source.includes('const confirmApply = async () => {')
+  && source.includes('const targetId = draft === null ? \'\' : (draft.rosters[selIndex]?.id ?? \'\');')
   && source.includes('const applyPayload = draft === null ? null : normalizeRoster({ ...draft, default: targetId });')
   && source.includes('await api.save(applyPayload);')
   && source.includes('await refresh({ id: targetId, index: selIndex });')
   && source.includes('const gate = await api.preflight();'));
+check('确认弹窗不再显示会话 / 子 agent「未知」',
+  !source.includes("t('apply.sessions')")
+  && !source.includes("t('apply.subagents')")
+  && !source.includes("t('apply.unknown')")
+  && !source.includes('unknownOf'));
 check('保存按钮保留：只保存模板（保持当前生效方案不变）；应用以选中方案为 default 保存并预检确认重启',
   source.includes('const doSave = async () => {')
   && source.includes('await api.save(normalizeRoster(draft));')
