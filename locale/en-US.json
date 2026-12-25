@@ -28,7 +28,7 @@
     "roster.setDefault": "Set as default",
   "roster.metaTitle": "Basics",
   "roster.id": "id",
-  "roster.idReadonly": "The id identifies the preset / slots and cannot change once saved",
+  "roster.idHint": "The id identifies the preset / slots; you can change it at any time and it takes effect after save + apply",
   "roster.name": "Name",
   "roster.order": "Order",
   "roster.planMode": "Plan mode",

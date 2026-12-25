@@ -230,6 +230,20 @@ check('整份配置未应用时列表头显示「有改动待应用」提示',
   && source.includes("t('roster.pendingChangesHint')")
   && source.includes('.roster-list-head{display:flex;'));
 
+// 14. 方案 id 随时可改：id 输入不再锁定，改名时同步 default / childPreset 引用
+check('方案 id 输入可随时修改（不再锁定 / 不再有 __new 标记）',
+  source.includes("title: t('roster.idHint')")
+  && source.includes('onChange: v => patchRoster(selIndex, { id: v })')
+  && !source.includes('__new')
+  && !source.includes('idReadonly'));
+check('改 id 时同步 default / childPreset 引用',
+  source.includes('if (patch.id !== undefined && patch.id !== old.id) {')
+  && source.includes('if (next.default === old.id) next.default = patch.id;')
+  && source.includes("if (old.id !== '' && next.childPreset === old.id) next.childPreset = patch.id;"));
+check('idHint 键在两个 locale 中都存在且被使用',
+  'roster.idHint' in zh && 'roster.idHint' in en
+  && usedKeys.includes('roster.idHint') && !('roster.idReadonly' in zh) && !('roster.idReadonly' in en));
+
 if (failures > 0) {
   console.error(`selftest.client: ${failures} 项失败`);
   process.exit(1);

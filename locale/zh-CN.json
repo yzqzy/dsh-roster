@@ -28,7 +28,7 @@
     "roster.setDefault": "设为默认",
   "roster.metaTitle": "基本信息",
   "roster.id": "id",
-  "roster.idReadonly": "id 是 preset / slot 的标识，保存后不可修改",
+  "roster.idHint": "id 是 preset / slot 的标识，随时可修改；保存并应用后生效",
   "roster.name": "名称",
   "roster.order": "排序",
   "roster.planMode": "计划模式",

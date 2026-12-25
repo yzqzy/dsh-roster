@@ -109,7 +109,7 @@ You do not need an npm release to try it: clone this repository and install that
 | --- | --- |
 | `default` | The `id` of the plan new sessions get. Must exist. |
 | `childPreset` | Optional. Shown as **Sub-agent mode**. The `agentPreset` of every `delegate_*` slot: the id of your dedicated child preset (`[a-z][a-z0-9-]*`). Empty / absent = **Same as the main agent**: the line is not rendered and children inherit the parent preset. |
-| `rosters[].id` | `[a-z][a-z0-9-]*`. Becomes the preset `id`; the patch entry is `preset-<id>`. |
+| `rosters[].id` | `[a-z][a-z0-9-]*`. Becomes the preset `id`; the patch entry is `preset-<id>`. Editable in the console at any time (no longer locked after saving); it takes effect after save + apply, and renaming the default plan or the id referenced by Sub-agent mode updates the matching top-level reference. |
 | `rosters[].name` | Plan name shown in the preset menu. Bare scalar: subject to the YAML safety rules below. |
 | `rosters[].order` | Menu order; lower comes first. |
 | `rosters[].leadRules` | Optional. One paragraph per item — rendered as the persona's numbered `Rules:` block right after the generic discipline sentence. Each item is a single line: no newlines, no `@@`. Empty / absent = the whole block is omitted. |
@@ -189,7 +189,7 @@ On a standalone install without a `roster.json` the console starts empty with **
 
 The page registers in the left sidebar as a standalone, session-independent view.
 
-- **Left column:** the plan list with per-plan **Applied / Pending / Unsaved** pills and the current plan highlighted: Applied = this plan's definition is in the config the Host has loaded, Pending = not loaded yet or changed since, Unsaved = draft only; when the whole patch differs from disk, the list header also shows **Changes pending apply**. Add, duplicate and remove plans. **Copy** deep-copies the roles, rules and plan mode into a new plan right below the source, with a "copy" name and a unique id that stays editable until saved.
+- **Left column:** the plan list with per-plan **Applied / Pending / Unsaved** pills and the current plan highlighted: Applied = this plan's definition is in the config the Host has loaded, Pending = not loaded yet or changed since, Unsaved = draft only; when the whole patch differs from disk, the list header also shows **Changes pending apply**. Add, duplicate and remove plans. **Copy** deep-copies the roles, rules and plan mode into a new plan right below the source, with a "copy" name and a unique id that stays editable any time.
 - **Right:** **Basics** (`id`, `name`, `order`, **Plan mode**, **Lead rules**), **Sub-agent mode** (default **Same as the main agent**), and the role table — `name`, `description`, `writes`, `provider`, `model`, `effort`. Provider / model / effort are optional dropdowns fed by the models configured in the running DSH; efforts follow the selected model.
 - **Empty state:** **Create from sample**, **New plan**, **Initialize files**.
 - **Save / Apply:** at the bottom of the right panel. **Save** validates, writes `roster.json`, runs `gen`; a validation error is shown in place and nothing is written. **Apply** is enabled only when the generated patch is in sync. It preflights patch consistency and `restartCommand`, then shows **one** confirmation dialog with what changed and what will be interrupted. Confirming runs `restartCommand` detached from the server's process group; the page waits for the server to come back and reloads.

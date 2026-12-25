@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
       "roster.setDefault": "设为默认",
       "roster.metaTitle": "基本信息",
       "roster.id": "id",
-      "roster.idReadonly": "id 是 preset / slot 的标识，保存后不可修改",
+      "roster.idHint": "id 是 preset / slot 的标识，随时可修改；保存并应用后生效",
       "roster.name": "名称",
       "roster.order": "排序",
       "roster.planMode": "计划模式",
@@ -130,7 +130,7 @@ window.__ModuleLoader__.load({
       "roster.setDefault": "Set as default",
       "roster.metaTitle": "Basics",
       "roster.id": "id",
-      "roster.idReadonly": "The id identifies the preset / slots and cannot change once saved",
+      "roster.idHint": "The id identifies the preset / slots; you can change it at any time and it takes effect after save + apply",
       "roster.name": "Name",
       "roster.order": "Order",
       "roster.planMode": "Plan mode",
@@ -207,7 +207,7 @@ window.__ModuleLoader__.load({
     const ID_RE = /^[a-z][a-z0-9-]*$/;
     const ROLE_NAME_RE = /^[a-z][a-z0-9_]*$/;
 
-    // ---- 数据整形：草稿只保留已知字段（__new 标记在此丢弃，保证 dirty 对比与保存载荷干净） ----
+    // ---- 数据整形：草稿只保留已知字段（保证 dirty 对比与保存载荷干净） ----
     function normalizeRoster(roster) {
       const src = roster !== null && typeof roster === 'object' && !Array.isArray(roster) ? roster : {};
       const rosters = Array.isArray(src.rosters) ? src.rosters : [];
@@ -255,9 +255,9 @@ window.__ModuleLoader__.load({
       return { name: '', description: '', writes: false, provider: '', model: '', reasoningEffort: '' };
     }
 
-    // 新建方案默认值：id 用 plan-N（跳过已占用的 N，保存前仍可改），order 接在现有最大值之后。
+    // 新建方案默认值：id 用 plan-N（跳过已占用的 N，随时可改），order 接在现有最大值之后。
     function newRosterItem(order, name, id) {
-      return { __new: true, id, name, order, leadRules: [], planMode: false, roles: [newRole()] };
+      return { id, name, order, leadRules: [], planMode: false, roles: [newRole()] };
     }
 
     // 轻量本地预检：必填 + id / 角色名正则 + 重复；完整校验以宿主 save 的 errors 为准。
@@ -817,8 +817,15 @@ window.__ModuleLoader__.load({
       // ---- 草稿操作 ----
       const patchRoster = (index, patch) => setDraft((prev) => {
         if (prev === null || index < 0 || index >= prev.rosters.length) return prev;
+        const old = prev.rosters[index];
         const rosters = prev.rosters.map((item, i) => (i === index ? { ...item, ...patch } : item));
-        return { ...prev, rosters };
+        const next = { ...prev, rosters };
+        // 改 id 时同步顶层引用：默认方案与子智能体模式若指向旧 id，跟到新 id，避免 default / childPreset 悬空。
+        if (patch.id !== undefined && patch.id !== old.id) {
+          if (next.default === old.id) next.default = patch.id;
+          if (old.id !== '' && next.childPreset === old.id) next.childPreset = patch.id;
+        }
+        return next;
       });
 
       // 顶层字段（childPreset）：只改 draft 顶层，不动 rosters。
@@ -868,7 +875,7 @@ window.__ModuleLoader__.load({
         setSelected(nextIndex);
       };
 
-      // 复制方案：深拷贝角色表、规则与计划模式，紧接源方案插入并选中；新 id 唯一，保存前可改。
+      // 复制方案：深拷贝角色表、规则与计划模式，紧接源方案插入并选中；新 id 唯一，可随时改。
       const copyRoster = (index) => {
         if (draft === null || index < 0 || index >= draft.rosters.length) return;
         setDraft((prev) => {
@@ -885,7 +892,6 @@ window.__ModuleLoader__.load({
           const maxOrder = prev.rosters.reduce((m, it) => (Number.isInteger(it.order) && it.order > m ? it.order : m), 0);
           const sourceName = source.name !== '' ? source.name : t('roster.defaultName');
           const copy = {
-            __new: true,
             id,
             name: `${sourceName} ${t('roster.copySuffix')}`,
             order: maxOrder + 1,
@@ -1121,8 +1127,7 @@ window.__ModuleLoader__.load({
                   h('label', { className: S.fieldLabel }, t('roster.id')),
                   h(TextInput, {
                     value: item.id,
-                    disabled: item.__new !== true,
-                    title: item.__new === true ? undefined : t('roster.idReadonly'),
+                    title: t('roster.idHint'),
                     onChange: v => patchRoster(selIndex, { id: v }),
                     ariaLabel: t('roster.id'),
                   })),
