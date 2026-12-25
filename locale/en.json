@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Role orchestration",
+    "description": "Define role tables in roster.json; gen generates session presets with one delegate_<role> slot per role (default provider / model / effort optional); edit them on the left-sidebar page and restart the app after confirmation."
+  }
+}

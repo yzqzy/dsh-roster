@@ -71,7 +71,7 @@
   "apply.cancel": "取消",
   "apply.confirm": "确定重启",
   "apply.restarting": "重启中…",
-  "apply.timeout": "超时，请在终端查看 npm run status",
+  "apply.timeout": "超时，请确认 DSH 宿主已重启后重试",
   "apply.retry": "重试",
   "apply.preflightFailed": "重启前检查未通过",
   "apply.appliedPrefix": "已应用",

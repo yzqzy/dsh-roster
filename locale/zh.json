@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "角色编排",
+    "description": "在 roster.json 里定义角色表，gen 生成每个角色一个 delegate_<role> 槽（默认 provider / model / effort 可选）的会话 preset；左侧页面编辑，确认后重启应用。"
+  }
+}
