@@ -458,8 +458,8 @@ async function hostGroup() {
       assert.strictEqual(empty.rosterPath, undefined, 'config 为 null/undefined 不抛');
       assert.deepStrictEqual(
         readState(empty),
-        { configured: false, roster: null, childPreset: '', dirty: null, applied: null },
-        '三项缺任一 → configured:false / roster:null / childPreset:"" / dirty:null',
+        { configured: false, roster: null, childPreset: '', dirty: null, applied: null, appliedIds: null },
+        '三项缺任一 → configured:false / roster:null / childPreset:"" / dirty:null / appliedIds:null',
       );
     }
 
@@ -473,6 +473,8 @@ async function hostGroup() {
     const { createHash } = await import('node:crypto');
     const loadedFp = createHash('sha256').update(generated).digest('hex');
     assert.strictEqual(readState(cfg, loadedFp).applied, true, 'patch 与启动快照相同 → applied:true');
+    const loadedSnapshot = { fingerprint: loadedFp, text: generated };
+    assert.deepStrictEqual(readState(cfg, loadedSnapshot).appliedIds, ['roster'], '启动快照文本 → 按方案判定已应用');
     writeFileSync(patchPath, `${generated}\n# 未应用的改动\n`);
     const afterEdit = readState(cfg, loadedFp);
     assert.strictEqual(afterEdit.applied, false, '保存了未应用的改动 → applied:false');
@@ -534,6 +536,32 @@ async function hostGroup() {
     assert.strictEqual(afterMissing.ok, true, '模板恢复后同一份 roster 可再保存');
     assert.strictEqual(afterMissing.changed, false, '模板缺失失败后状态仍干净，再保存 changed:false');
 
+    // 3b) 按方案的已应用：与启动快照对比 preset 块——新增 / 改动的方案不在 appliedIds，未变方案保持已应用
+    const oldSnapshot = { fingerprint: loadedFp, text: generated };
+    const twoPlans = JSON.parse(JSON.stringify(roster));
+    const copyPlan = JSON.parse(JSON.stringify(twoPlans.rosters[0]));
+    copyPlan.id = 'roster-copy';
+    copyPlan.name = '副本';
+    copyPlan.order = 2;
+    twoPlans.rosters.push(copyPlan);
+    const copySave = await saveRoster(cfg, twoPlans);
+    assert.strictEqual(copySave.ok, true, copySave.errors && copySave.errors.join('\n'));
+    const split = readState(cfg, oldSnapshot);
+    assert.strictEqual(split.applied, false, '旧启动快照 → 整份 applied:false');
+    assert.deepStrictEqual(split.appliedIds, ['roster'], '未变的老方案仍已应用，新方案待应用');
+    const twoPlansText = readFileSync(patchPath, 'utf8');
+    const twoPlansSnapshot = { fingerprint: createHash('sha256').update(twoPlansText).digest('hex'), text: twoPlansText };
+    const bothLoaded = readState(cfg, twoPlansSnapshot);
+    assert.strictEqual(bothLoaded.applied, true, '新 patch 已加载 → 整份 applied:true');
+    assert.deepStrictEqual(bothLoaded.appliedIds, ['roster', 'roster-copy'], '两个方案都在运行配置里 → 两个都已应用');
+    const changedPlans = JSON.parse(JSON.stringify(twoPlans));
+    changedPlans.rosters[1].roles[0].name = 'planner2';
+    const changedSave = await saveRoster(cfg, changedPlans);
+    assert.strictEqual(changedSave.ok, true, changedSave.errors && changedSave.errors.join('\n'));
+    assert.deepStrictEqual(readState(cfg, twoPlansSnapshot).appliedIds, ['roster'], '改过定义的方案不再算已应用');
+    const restore = await saveRoster(cfg, roster);
+    assert.strictEqual(restore.ok, true, '恢复单方案 fixture');
+
     // 4) preflight：dirty / 无 restartCommand / 干净放行；sessions、subagents 恒 null
     //    显式制造漂移：patch 写成 roster2 的产物，与磁盘上的 roster 不一致
     writeFileSync(patchPath, renderTemplate(mainText, roster2, skeletons));
@@ -573,7 +601,7 @@ async function hostGroup() {
         : undefined),
     };
     const loadedText = readFileSync(patchPath, 'utf8');
-    registerRoutes(ctx, cfg, createHash('sha256').update(loadedText).digest('hex'));
+    registerRoutes(ctx, cfg, { fingerprint: createHash('sha256').update(loadedText).digest('hex'), text: loadedText });
     assert.strictEqual(registered.length, 7, '注册恰好 7 条路由');
     assert.deepStrictEqual(
       registered.map(route => route.path),
@@ -602,6 +630,7 @@ async function hostGroup() {
     assert.strictEqual(payload.configured, true, 'read 响应带 configured');
     assert.strictEqual(payload.dirty, false);
     assert.strictEqual(payload.applied, true, 'read 响应带 applied，与启动快照一致 → true');
+    assert.deepStrictEqual(payload.appliedIds, ['roster'], 'read 响应带 appliedIds，按方案判定已应用');
     assert.deepStrictEqual(payload.presets, ['standard', 'roster-child'], 'read 响应 presets 来自 agentPresets.list()，过滤 broken');
     assert.strictEqual(payload.childPreset, 'roster-child', 'read 响应带 childPreset（fixture roster 顶层值）');
   } finally {

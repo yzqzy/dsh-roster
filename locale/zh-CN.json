@@ -22,6 +22,8 @@
   "roster.initDone": "已写入：",
     "roster.tagApplied": "已应用",
     "roster.tagPending": "待应用",
+    "roster.pendingChanges": "有改动待应用",
+    "roster.pendingChangesHint": "当前运行的配置与磁盘不一致；应用并重启后生效",
     "roster.tagUnsaved": "未保存",
     "roster.setDefault": "设为默认",
   "roster.metaTitle": "基本信息",

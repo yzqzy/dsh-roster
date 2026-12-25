@@ -210,6 +210,26 @@ check('保存后刷新按 id 恢复选中（找不到再退回原索引 / 0）',
   && source.includes('setSelected(byId >= 0 ? byId : fallback)')
   && source.includes('await refresh({ id: draft.rosters[selIndex]?.id ?? \'\', index: selIndex });'));
 
+// 13. 已应用按方案判定：appliedIds（运行配置里是否已有该方案的 preset 块）；旧宿主回退整份 applied
+const PENDING_KEYS = ['roster.pendingChanges', 'roster.pendingChangesHint'];
+check('整份待应用提示键在两个 locale 中都存在',
+  PENDING_KEYS.every(key => key in zh && key in en),
+  PENDING_KEYS.filter(key => !(key in zh) || !(key in en)).join(', '));
+const unusedPending = PENDING_KEYS.filter(key => !usedKeys.includes(key));
+check('整份待应用提示键都被 t() 使用', unusedPending.length === 0, unusedPending.join(', '));
+check('按方案判定已应用（appliedIds）+ 旧宿主回退整份 applied',
+  source.includes('appliedIds: Array.isArray(data.appliedIds) ? data.appliedIds.filter(id => typeof id === \'string\') : null')
+  && source.includes('const appliedIdSet = saved !== null && Array.isArray(saved.appliedIds) ? new Set(saved.appliedIds) : null;')
+  && source.includes('if (appliedIdSet !== null) {')
+  && source.includes('return appliedIdSet.has(entry.id)')
+  && source.includes('if (saved !== null && saved.applied === false) return { cls: `${S.tag} ${S.tagPending}`'));
+check('整份配置未应用时列表头显示「有改动待应用」提示',
+  source.includes('h(\'div\', { className: S.listHead }')
+  && source.includes('saved !== null && saved.applied === false')
+  && source.includes("t('roster.pendingChanges')")
+  && source.includes("t('roster.pendingChangesHint')")
+  && source.includes('.roster-list-head{display:flex;'));
+
 if (failures > 0) {
   console.error(`selftest.client: ${failures} 项失败`);
   process.exit(1);
