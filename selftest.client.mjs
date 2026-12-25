@@ -212,7 +212,7 @@ check('保存后刷新按 id 恢复选中（找不到再退回原索引 / 0）',
 
 // 13. 交互模型：行内只有编辑选中 + 草稿状态；默认在右侧设置；列表头是全局「已应用 / 有改动待应用」
 const MODEL_KEYS = ['roster.tagApplied', 'roster.appliedHint', 'roster.pendingChanges', 'roster.pendingChangesHint',
-  'roster.tagDefault', 'roster.tagRunningDefault', 'roster.runningDefaultHint',
+  'roster.tagRunningDefault', 'roster.runningDefaultHint',
   'roster.tagPendingDefault', 'roster.pendingDefaultHint',
   'roster.defaultLabel', 'roster.defaultHint', 'apply.upToDate', 'apply.unsavedHint'];
 check('新交互文案键在两个 locale 中都存在',
@@ -225,7 +225,12 @@ check('行内不再有 radio / appliedIds；默认在右侧设置',
   && !source.includes('appliedIds')
   && source.includes('onClick: () => setDefault(selIndex)')
   && source.includes("t('roster.defaultLabel')")
-  && source.includes("t('roster.tagDefault')"));
+  && source.includes("t('roster.defaultHint')"));
+check('文案体现「生效方案」：只有生效方案生成会话模式，切换需保存 + 应用',
+  zh['roster.defaultLabel'] === '生效方案' && en['roster.defaultLabel'] === 'Active plan'
+  && zh['roster.setDefault'] === '设为生效' && en['roster.setDefault'] === 'Make active'
+  && zh['roster.tagRunningDefault'] === '生效中' && en['roster.tagRunningDefault'] === 'Active'
+  && zh['roster.defaultHint'].includes('只有生效方案') && en['roster.defaultHint'].includes('Only the active plan'));
 check('整份「已应用 / 有改动待应用」在列表头；行内「当前默认」只标运行中默认，草稿改默认另标「待生效」',
   source.includes('h(\'div\', { className: S.listHead }')
   && source.includes('saved !== null && saved.applied === true')

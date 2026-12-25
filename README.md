@@ -1,5 +1,5 @@
 ---
-description: "One roster.json, many session presets: role tables with default models for DSH delegate tools, a build-time generator, and a left-sidebar console that applies them with a confirmed restart."
+description: "One roster.json, many saved plans plus one active session preset: role tables with default models for DSH delegate tools, a build-time generator, and a left-sidebar console that applies them with a confirmed restart."
 ---
 
 # dsh-roster
@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-A *plan* (stored as a roster in `roster.json`) is a table of roles for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) delegation: which `delegate_*` tools a lead has, what each role does, whether it writes files, and which provider / model / reasoning effort it presets by default (the three are optional as a group). `dsh-roster` turns one `roster.json` into as many session presets as you have plans, and gives you the **Role orchestration** page in the left sidebar to edit them.
+A *plan* (stored as a roster in `roster.json`) is a table of roles for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) delegation: which `delegate_*` tools a lead has, what each role does, whether it writes files, and which provider / model / reasoning effort it presets by default (the three are optional as a group). `dsh-roster` turns only the active plan (`default`) into one session preset; the other plans stay in the same `roster.json` as switchable alternatives, and the **Role orchestration** page in the left sidebar edits them.
 
 Presets cannot be generated at runtime: the DSH loader copies `insert` entries literally and never evaluates `!!js` inside them. So `dsh-roster` generates the patch **before boot** — `roster.json` → `gen` → `cordis.patch.yml` → restart — and the console's **Apply** button runs that last step after a preflight check and a single confirmation.
 
@@ -30,7 +30,7 @@ This tool targets authors who ship their own bundle or app directory: the genera
 
 1. `roster.json` is the single source of truth for plans, roles and their default models.
 2. `dsh-roster gen` composes the bundle's `cordis.patch.yml` from the app-dir main-section template (host configuration + `@@PRESETS@@`) and the package skeletons (generic lead persona, a slim tool list, one `delegate_<role>` slot per role with `modelSelection: true`, plus default `agentOptions` when the role presets a model). `--check` regenerates in memory and fails when the file on disk has drifted.
-3. After a restart every preset is registered. **Switching plans is just starting a session in another preset — no restart.** Only structural edits (adding or removing plans or roles, changing a persona) need `gen` plus a restart. Day-to-day model changes do not: every slot has `modelSelection: true`, so the lead can pass provider / model per call and the plan value is only the default.
+3. After a restart the one preset for the active plan is registered; alternative plans generate no preset and only stay saved in the console. **Switching the active plan, editing roles or making structural changes all need Save → Apply plus a restart.** While running, the lead can still override provider / model / effort per call; the plan value is only the default.
 4. **Role orchestration** edits `roster.json`, runs `gen`, and applies the result with a confirmed restart.
 
 ## Quick start
@@ -107,11 +107,11 @@ You do not need an npm release to try it: clone this repository and install that
 
 | Field | Rule |
 | --- | --- |
-| `default` | The `id` of the plan new sessions get. Must exist. |
+| `default` | The `id` of the active plan. Must exist. Only this plan is rendered as a session preset; the other plans stay saved in `roster.json` and are switched by changing this value, then saving + applying. |
 | `childPreset` | Optional. Shown as **Sub-agent mode**. The `agentPreset` of every `delegate_*` slot: the id of your dedicated child preset (`[a-z][a-z0-9-]*`). Empty / absent = **Same as the main agent**: the line is not rendered and children inherit the parent preset. |
 | `rosters[].id` | `[a-z][a-z0-9-]*`. Becomes the preset `id`; the patch entry is `preset-<id>`. Editable in the console at any time (no longer locked after saving); it takes effect after save + apply, and renaming the default plan or the id referenced by Sub-agent mode updates the matching top-level reference. |
 | `rosters[].name` | Plan name shown in the preset menu. Bare scalar: subject to the YAML safety rules below. |
-| `rosters[].order` | Menu order; lower comes first. |
+| `rosters[].order` | Preset menu order of the active plan; lower comes first (alternative plans generate no preset). |
 | `rosters[].leadRules` | Optional. One paragraph per item — rendered as the persona's numbered `Rules:` block right after the generic discipline sentence. Each item is a single line: no newlines, no `@@`. Empty / absent = the whole block is omitted. |
 | `rosters[].planMode` | Optional boolean (default `false`). `true` keeps the `planning` group (`plan-mode`) in the preset; `false` / absent removes the whole group. |
 | `roles[].name` | `[a-z][a-z0-9_]*`, unique inside a plan. Becomes `delegate_<name>` and the entry `tool-subagent-<name>`. |
@@ -132,14 +132,14 @@ The template has two layers, each owning half of the result:
 - **Package skeletons** (`templates/preset.yml` + `templates/slot.yml`): the fixed part of every preset — generic lead persona, slim tool list, compaction / delegation groups, one `delegate_<role>` slot per role. They ship with the package and are read by `gen` from fixed paths (resolved against the package itself, independent of cwd); they are not configurable.
 - **App-dir main section** (`cordis.template.yml`): your host configuration — providers, an optional dedicated child preset, third-party rows — plus one `@@PRESETS@@`. `dsh-roster init` copies the package's `templates/main.yml` over as a starting point; `emit-template` adds that same copy to an app directory that already has a plan file but no template.
 
-`gen` composes the patch from main section + skeletons: the main section gets `@@DEFAULT@@`, and each plan renders one preset block spliced into `@@PRESETS@@`. Placeholders are plain-text substitutions; `{{model}}` inside persona text is left untouched.
+`gen` composes the patch from main section + skeletons: the main section gets `@@DEFAULT@@`, and only the active plan (`roster.default`) renders one preset block spliced into `@@PRESETS@@`. Placeholders are plain-text substitutions; `{{model}}` inside persona text is left untouched.
 
 Main-section placeholders:
 
 | Placeholder | Replaced with |
 | --- | --- |
 | `@@DEFAULT@@` | `roster.default` |
-| `@@PRESETS@@` | One preset block per plan, concatenated |
+| `@@PRESETS@@` | The single preset block rendered from the active plan (`roster.default`) |
 
 Skeleton placeholders (fixed inside the package, listed for reference):
 
@@ -189,10 +189,10 @@ On a standalone install without a `roster.json` the console starts empty with **
 
 The page registers in the left sidebar as a standalone, session-independent view.
 
-- **Left column:** the plan list; clicking a row switches the right-hand editor (single selected row). Row states: **Current default** marks only the default plan in the currently running config (the startup snapshot's `default`, unique in the list); **Pending** marks a newly chosen draft default that is not applied yet (shown only when it differs from **Current default**); **Unsaved** marks a plan whose draft differs from its saved version (checked per plan, not only for the selected row). The list header shows the whole-config status **Applied** (running config matches disk) or **Changes pending apply** (saved but not applied). Plans in the roster coexist and are loaded together as session presets; **Current default** only says which one new sessions use by default, not that the other plan is absent or unloaded. Add, duplicate and remove plans. **Copy** deep-copies the roles, rules and plan mode into a new plan right below the source, with a "copy" name and a unique id that stays editable any time.
-- **Right:** **Basics** (`id`, `name`, `order`, **Default for new sessions**, **Plan mode**, **Lead rules**), **Sub-agent mode** (default **Same as the main agent**), and the role table — `name`, `description`, `writes`, `provider`, `model`, `effort`. Provider / model / effort are optional dropdowns fed by the models configured in the running DSH; efforts follow the selected model.
+- **Left column:** the plan list lists every saved plan (switchable alternatives); clicking a row switches the right-hand editor (single selected row). Row states: **Active** marks the active plan in the currently running config (the startup snapshot's `default`, unique in the list); **Pending** marks a newly chosen draft active plan that is not applied yet (shown only when it differs from **Active**); **Unsaved** marks a plan whose draft differs from its saved version (checked per plan, not only for the selected row). The list header shows the whole-config status **Applied** (running config matches disk) or **Changes pending apply** (saved but not applied). **Only the active plan becomes a session mode**; alternative plans stay in `roster.json` and do not show up in the menu. Add, duplicate and remove plans. **Copy** deep-copies the roles, rules and plan mode into a new plan right below the source, with a "copy" name and a unique id that stays editable any time.
+- **Right:** **Basics** (`id`, `name`, `order`, **Active plan**, **Plan mode**, **Lead rules**), **Sub-agent mode** (default **Same as the main agent**), and the role table — `name`, `description`, `writes`, `provider`, `model`, `effort`. Provider / model / effort are optional dropdowns fed by the models configured in the running DSH; efforts follow the selected model.
 - **Empty state:** **Create from sample**, **New plan**, **Initialize files**.
-- **Save / Apply:** at the bottom of the right panel. **Save** validates, writes `roster.json`, runs `gen`; a validation error is shown in place and nothing is written. **Apply** is enabled only when the generated patch is in sync and not yet matching the running config; when disabled, the reason is shown right next to the button (unsaved changes → save first; patch out of sync → save first; already matching → nothing to apply). It preflights patch consistency and `restartCommand`, then shows **one** confirmation dialog with what changed and what will be interrupted. Confirming runs `restartCommand` detached from the server's process group; the page waits for the server to come back and reloads. Switching the default only changes the draft; **Current default** follows the new default only after **Save → Apply**.
+- **Save / Apply:** at the bottom of the right panel. **Save** validates, writes `roster.json`, runs `gen`; a validation error is shown in place and nothing is written. **Apply** is enabled only when the generated patch is in sync and not yet matching the running config; when disabled, the reason is shown right next to the button (unsaved changes → save first; patch out of sync → save first; already matching → nothing to apply). It preflights patch consistency and `restartCommand`, then shows **one** confirmation dialog with what changed and what will be interrupted. Confirming runs `restartCommand` detached from the server's process group; the page waits for the server to come back and reloads. Switching the active plan only changes the draft; after **Save → Apply** and restart, **Active** moves to the new plan and the session-mode menu replaces the old mode with the new one.
 
 Restart is a user action. The plugin registers no agent tool, so an agent can never trigger it.
 

@@ -38,14 +38,13 @@ window.__ModuleLoader__.load({
       "roster.pendingChanges": "有改动待应用",
       "roster.pendingChangesHint": "当前运行的配置与磁盘不一致；应用并重启后生效",
       "roster.tagUnsaved": "未保存",
-      "roster.tagRunningDefault": "当前默认",
-      "roster.runningDefaultHint": "当前运行配置的新会话默认方案",
+      "roster.tagRunningDefault": "生效中",
+      "roster.runningDefaultHint": "当前运行的生效方案（唯一生成的会话模式）",
       "roster.tagPendingDefault": "待生效",
-      "roster.pendingDefaultHint": "草稿中新选的默认方案，保存并应用后生效",
-      "roster.tagDefault": "默认",
-      "roster.defaultLabel": "新会话默认",
-      "roster.defaultHint": "保存并应用后对新会话生效",
-      "roster.setDefault": "设为默认",
+      "roster.pendingDefaultHint": "草稿中新选的生效方案，保存并应用后切换；其余方案只保存在 roster.json",
+      "roster.defaultLabel": "生效方案",
+      "roster.defaultHint": "只有生效方案会生成为会话模式；保存并应用后切换",
+      "roster.setDefault": "设为生效",
       "roster.metaTitle": "基本信息",
       "roster.id": "id",
       "roster.idHint": "id 是 preset / slot 的标识，随时可修改；保存并应用后生效",
@@ -136,14 +135,13 @@ window.__ModuleLoader__.load({
       "roster.pendingChanges": "Changes pending apply",
       "roster.pendingChangesHint": "Running config differs from disk; apply and restart to activate",
       "roster.tagUnsaved": "Unsaved",
-      "roster.tagRunningDefault": "Current default",
-      "roster.runningDefaultHint": "Default plan for new sessions in the running config",
+      "roster.tagRunningDefault": "Active",
+      "roster.runningDefaultHint": "The active plan in the running config (the only generated session mode)",
       "roster.tagPendingDefault": "Pending",
-      "roster.pendingDefaultHint": "Newly chosen default in the draft; takes effect after save + apply",
-      "roster.tagDefault": "Default",
-      "roster.defaultLabel": "Default for new sessions",
-      "roster.defaultHint": "Takes effect for new sessions after save + apply",
-      "roster.setDefault": "Set as default",
+      "roster.pendingDefaultHint": "Newly chosen active plan in the draft; switches after save + apply; other plans stay saved in roster.json",
+      "roster.defaultLabel": "Active plan",
+      "roster.defaultHint": "Only the active plan becomes a session mode; switching takes effect after save + apply",
+      "roster.setDefault": "Make active",
       "roster.metaTitle": "Basics",
       "roster.id": "id",
       "roster.idHint": "The id identifies the preset / slots; you can change it at any time and it takes effect after save + apply",
@@ -1168,13 +1166,15 @@ window.__ModuleLoader__.load({
                 h('div', { className: S.field },
                   h('label', { className: S.fieldLabel }, t('roster.order')),
                   h(NumberInput, { value: item.order, onChange: n => patchRoster(selIndex, { order: n }), ariaLabel: t('roster.order') }))),
-              h('div', { className: S.field },
-                h('label', { className: S.fieldLabel }, t('roster.defaultLabel')),
-                h('div', { className: S.childRow },
-                  draft.default === item.id && item.id !== ''
-                    ? h('span', { className: `${S.tag} ${S.tagDefault}` }, t('roster.tagDefault'))
-                    : h(Button, { disabled: item.id === '', onClick: () => setDefault(selIndex) }, t('roster.setDefault')),
-                  h('span', { className: S.muted }, t('roster.defaultHint')))),
+                h('div', { className: S.field },
+                  h('label', { className: S.fieldLabel }, t('roster.defaultLabel')),
+                  h('div', { className: S.childRow },
+                    draft.default === item.id && item.id !== ''
+                      ? (runningDefault !== null && runningDefault === item.id
+                          ? h('span', { className: `${S.tag} ${S.tagApplied}` }, t('roster.tagRunningDefault'))
+                          : h('span', { className: `${S.tag} ${S.tagDefault}` }, t('roster.tagPendingDefault')))
+                      : h(Button, { disabled: item.id === '', onClick: () => setDefault(selIndex) }, t('roster.setDefault')),
+                    h('span', { className: S.muted }, t('roster.defaultHint')))),
               h('div', { className: S.field },
                 h('label', { className: S.fieldLabel }, t('roster.planMode')),
                 h('div', { className: S.childRow },
@@ -1268,6 +1268,13 @@ window.__ModuleLoader__.load({
         },
           h('div', { className: S.cardTitle }, t('apply.summary')),
           h('div', { className: S.summary },
+            h('div', { className: S.summaryLine }, `${t('roster.defaultLabel')}: ${
+              (() => {
+                const active = draft.rosters.find(entry => entry.id === draft.default);
+                if (active === undefined) return '—';
+                return `${active.name !== '' ? active.name : '—'} (${active.id !== '' ? active.id : '—'})`;
+              })()
+            }`),
             h('div', { className: S.summaryLine }, `${t('apply.rosterCount')}: ${draft.rosters.length}`),
             draft.rosters.map((entry, index) => h('div', { className: S.summaryLine, key: `roster-${index}` },
               `${entry.id !== '' ? entry.id : '—'}: ${entry.roles.length} ${t('apply.roleUnit')}`))),

@@ -250,7 +250,7 @@ group('(b) validate：坏 id / 重名角色 / 缺 default / 坏角色名 / YAML 
 });
 
 // (c) 两个 roster 各出一个 preset 块、按 rosters 顺序；{{model}} 原样保留；childPreset 空删行
-group('(c) renderTemplate：双 roster 顺序、{{model}} 保留、writes 后缀、childPreset 空/缺省删行', () => {
+group('(c) renderTemplate：只渲染生效方案、{{model}} 保留、writes 后缀、childPreset 空/缺省删行', () => {
   const two = {
     default: 'alpha',
     rosters: [
@@ -259,13 +259,15 @@ group('(c) renderTemplate：双 roster 顺序、{{model}} 保留、writes 后缀
     ],
   };
   const out = renderTemplate('@@PRESETS@@\n', two, skeletons);
-  const first = out.indexOf('- id: preset-alpha');
-  const second = out.indexOf('- id: preset-beta');
-  assert.ok(first !== -1 && second !== -1 && first < second, '两个 preset 块按 rosters 顺序出现');
-  assert.strictEqual(out.split('- id: preset-').length - 1, 2);
+  assert.ok(out.includes('- id: preset-alpha'), '只渲染 default 指向的生效方案 alpha');
+  assert.ok(!out.includes('preset-beta'), '非生效方案 beta 不生成 preset');
+  assert.strictEqual(out.split('- id: preset-').length - 1, 1, '只生成一个 roster preset');
   assert.ok(out.includes('{{model}}'), 'persona 里的 {{model}} 必须原样保留');
   assert.ok(out.includes(' (writes files)'), 'writes: true 的角色行要追加 (writes files)');
   assert.ok(!out.includes('@@'), '不许残留占位符');
+  const betaDefault = renderTemplate('@@PRESETS@@\n', { ...two, default: 'beta' }, skeletons);
+  assert.ok(betaDefault.includes('- id: preset-beta'), '切 default 到 beta → 渲染 beta');
+  assert.ok(!betaDefault.includes('preset-alpha'), '旧生效方案不再渲染');
 
   // childPreset 空 / 缺省 → 槽里没有 agentPreset 行（子级继承父 preset），占位行整行删除
   const one = { default: 'a', rosters: [{ id: 'a', name: 'A', order: 1, roles: [role('coder')] }] };
@@ -301,7 +303,7 @@ group('(c) renderTemplate：双 roster 顺序、{{model}} 保留、writes 后缀
   assert.throws(() => renderTemplate('@@PRESETS@@\n', two, { preset: skeletons.preset }), /skeletons\.slot/);
   assert.throws(() => renderTemplate('@@PRESETS@@\n', two), /skeletons/);
 
-  // planMode / leadRules 是 roster 级字段：只有开了的那份 preset 才有 plan mode 组与 Rules: 块
+  // planMode / leadRules 是方案级字段：只作用于当前生效方案
   const mixed = {
     default: 'alpha',
     rosters: [
@@ -310,15 +312,16 @@ group('(c) renderTemplate：双 roster 顺序、{{model}} 保留、writes 后缀
     ],
   };
   const mixedOut = renderTemplate('@@PRESETS@@\n', mixed, skeletons);
-  const alphaStart = mixedOut.indexOf('- id: preset-alpha');
-  const betaStart = mixedOut.indexOf('- id: preset-beta');
-  assert.ok(alphaStart !== -1 && betaStart !== -1 && alphaStart < betaStart, '两个 preset 块都在');
-  const alphaBlock = mixedOut.slice(alphaStart, betaStart);
-  const betaBlock = mixedOut.slice(betaStart);
-  assert.ok(alphaBlock.includes('plan-mode') && !betaBlock.includes('plan-mode'), 'planMode:true 只影响自己的 preset');
-  assert.ok(alphaBlock.includes('Rules:') && alphaBlock.includes('1. 只分给独立推理或写边界'), 'leadRules 渲染成编号 Rules: 块');
-  assert.ok(!betaBlock.includes('Rules:'), '无 leadRules 的 roster 没有 Rules: 块');
+  assert.ok(mixedOut.includes('- id: preset-alpha'), '生效方案 alpha 渲染');
+  assert.ok(!mixedOut.includes('preset-beta'), '非生效方案 beta 不渲染');
+  assert.ok(mixedOut.includes('plan-mode'), '生效方案 planMode:true → 含 plan mode 组');
+  assert.ok(mixedOut.includes('Rules:') && mixedOut.includes('1. 只分给独立推理或写边界'), 'leadRules 渲染成编号 Rules: 块');
   assert.ok(!/\n\n\n/.test(mixedOut), '块渲染与整块删除都不留连续空行');
+  const betaMixedOut = renderTemplate('@@PRESETS@@\n', { ...mixed, default: 'beta' }, skeletons);
+  assert.ok(betaMixedOut.includes('- id: preset-beta'), '切 default 到 beta → 渲染 beta');
+  assert.ok(!betaMixedOut.includes('preset-alpha'), '切到 beta 后 alpha 不再渲染');
+  assert.ok(!betaMixedOut.includes('plan-mode'), 'beta 未开 planMode → 无 plan mode 组');
+  assert.ok(!betaMixedOut.includes('Rules:'), 'beta 无 leadRules → 无 Rules 块');
 });
 
 // (d) checkSync 一致 / 漂移 + CLI：gen 原子写、--help 三子命令、--check 两方向、init 跳过/覆盖、emit-template 拒绝覆盖

@@ -284,7 +284,8 @@ function renderPreset(roster, presetSkeleton, slotSkeleton, childPreset) {
 
 /**
  * 用 roster 渲染主段文本，返回生成的 patch 文本。
- * mainText 可用 @@DEFAULT@@（= roster.default）和 @@PRESETS@@（= 各 roster 的 preset 块顺次拼接）；
+ * mainText 可用 @@DEFAULT@@（= roster.default）和 @@PRESETS@@（= 生效方案 roster.default 的那一个 preset 块）；
+ * 其余方案留在 roster.json 里作为可切换的备选配置，不生成会话模式。
  * skeletons = { preset, slot }（包内骨架的原文，见 loadSkeletons）。
  * roster 非法时抛错，错误信息为全部校验错误行。
  */
@@ -298,9 +299,11 @@ export function renderTemplate(mainText, roster, skeletons) {
   const presetMarkers = mainText.split('@@PRESETS@@').length - 1;
   if (presetMarkers === 0) throw new Error('主模板必须包含 @@PRESETS@@');
   if (presetMarkers > 1) throw new Error('主模板只能包含一个 @@PRESETS@@（注释里写了也会被替换成整块 preset）');
-  // childPreset 是 roster.json 顶层字段（所有 roster 共用一个专用子级 preset），下传给每个 slot
+  // childPreset 是 roster.json 顶层字段，下传给生效方案的每个 slot
   const childPreset = roster.childPreset;
-  const presets = roster.rosters.map(item => renderPreset(item, preset, slot, childPreset)).join('');
+  const active = roster.rosters.find(item => item.id === roster.default);
+  if (active === undefined) throw new Error(`default「${roster.default}」不匹配任何 rosters[].id`);
+  const presets = renderPreset(active, preset, slot, childPreset);
   let head = fill(mainText, { DEFAULT: roster.default }).split('@@PRESETS@@').join(presets);
   if (head !== '' && !head.endsWith('\n')) head += '\n';
   return head;
