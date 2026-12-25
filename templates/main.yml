@@ -1,6 +1,6 @@
 # @yzqzy/dsh-roster 主段模板：全新 bundle 的最小起点（init / emit-template 复制到应用目录）。
 # 模板分两层：preset / slot 骨架在包内 templates/，gen 固定读取，不可配置；
-# 本文件只有主段——使用者的宿主配置 + 一个 @@PRESETS@@。生成：dsh-roster gen。
+# 本文件只有主段——使用者的宿主配置 + 文末的预设占位行。生成：dsh-roster gen。
 
 - id: agent-preset-registry
   name: '@deepseek-ai/dsh-agent-preset-registry'

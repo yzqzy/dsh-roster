@@ -297,6 +297,7 @@ group('(c) renderTemplate：双 roster 顺序、{{model}} 保留、writes 后缀
 
   // 参数错误：主段缺 @@PRESETS@@、骨架缺一项，都要抛
   assert.throws(() => renderTemplate('# 没有 PRESETS 占位符的主段\n', two, skeletons), /@@PRESETS@@/);
+  assert.throws(() => renderTemplate('@@PRESETS@@\n@@PRESETS@@\n', two, skeletons), /只能包含一个 @@PRESETS@@/);
   assert.throws(() => renderTemplate('@@PRESETS@@\n', two, { preset: skeletons.preset }), /skeletons\.slot/);
   assert.throws(() => renderTemplate('@@PRESETS@@\n', two), /skeletons/);
 
@@ -390,6 +391,7 @@ group('(d) checkSync / CLI gen / --help / init skip+force / emit-template 覆盖
     assert.deepStrictEqual(seeded.rosters, seedRoster().rosters, 'roster.json 来自 seedRoster()');
     const tpl = readFileSync(path.join(fresh, 'cordis.template.yml'), 'utf8');
     assert.ok(tpl.includes('@@DEFAULT@@') && tpl.includes('@@PRESETS@@'), 'cordis.template.yml = templates/main.yml 副本');
+    assert.strictEqual((tpl.match(/@@PRESETS@@/g) || []).length, 1, '主模板只写一个 @@PRESETS@@（注释里不能再写）');
     assert.ok(readFileSync(path.join(fresh, 'child.yml'), 'utf8').includes('id: preset-child'), 'child.yml = templates/child.yml 副本');
     const r2 = initFiles({ dir: fresh });
     assert.deepStrictEqual(r2.written, [], '已存在 → 不写');

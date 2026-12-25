@@ -295,7 +295,9 @@ export function renderTemplate(mainText, roster, skeletons) {
   const slot = skeletons && skeletons.slot;
   if (typeof preset !== 'string' || preset === '') throw new Error('skeletons.preset 必须是非空字符串（包内 templates/preset.yml，见 loadSkeletons()）');
   if (typeof slot !== 'string' || slot === '') throw new Error('skeletons.slot 必须是非空字符串（包内 templates/slot.yml，见 loadSkeletons()）');
-  if (!mainText.includes('@@PRESETS@@')) throw new Error('主模板必须包含 @@PRESETS@@');
+  const presetMarkers = mainText.split('@@PRESETS@@').length - 1;
+  if (presetMarkers === 0) throw new Error('主模板必须包含 @@PRESETS@@');
+  if (presetMarkers > 1) throw new Error('主模板只能包含一个 @@PRESETS@@（注释里写了也会被替换成整块 preset）');
   // childPreset 是 roster.json 顶层字段（所有 roster 共用一个专用子级 preset），下传给每个 slot
   const childPreset = roster.childPreset;
   const presets = roster.rosters.map(item => renderPreset(item, preset, slot, childPreset)).join('');
