@@ -23,7 +23,7 @@
     "roster.tagUnsaved": "未保存",
   "roster.metaTitle": "基本信息",
   "roster.id": "id",
-  "roster.idHint": "id 是 preset / slot 的标识，随时可修改；应用后生效",
+  "roster.idHint": "方案在 roster.json 里的内部标识（不是会话模式 id，模式 id 固定为 roster）；随时可改，应用后生效",
   "roster.name": "名称",
   "roster.order": "排序",
   "roster.planMode": "计划模式",

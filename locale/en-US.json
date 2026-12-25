@@ -23,7 +23,7 @@
     "roster.tagUnsaved": "Unsaved",
   "roster.metaTitle": "Basics",
   "roster.id": "id",
-  "roster.idHint": "The id identifies the preset / slots; you can change it at any time and it takes effect after Apply",
+  "roster.idHint": "The internal key of this plan in roster.json (not the session mode id, which is fixed to roster); editable any time, takes effect after Apply",
   "roster.name": "Name",
   "roster.order": "Order",
   "roster.planMode": "Plan mode",
