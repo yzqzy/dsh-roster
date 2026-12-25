@@ -35,19 +35,22 @@ This tool targets authors who ship their own bundle or app directory: the genera
 
 ## Quick start
 
-Requirements: DSH `^0.3.0-rc.4` (see `engines.dsh` in package.json); Node 24 (ships with DSH). No build step, no third-party dependencies. Works on macOS, Linux and Windows.
+Requirements: DSH `^0.3.0-rc.4` (see `engines.dsh` in package.json; older versions refuse to load it); Node 24 (ships with DSH). No build step, no third-party dependencies. Works on macOS, Linux and Windows.
 
-1. Install the bundle into your profile:
+You do not need an npm release to try it: clone this repository and install that checkout into a DSH profile. The CLI commands below run the checkout's `gen.mjs` directly.
+
+1. Clone, then install the bundle into your profile:
 
    ```bash
-   dsh plugin --profile <profile> add @yzqzy/dsh-roster
-   # or, from a local checkout:
+   git clone https://github.com/yzqzy/dsh-roster.git
    dsh plugin --profile <profile> add /path/to/dsh-roster
+   # or, once published to npm:
+   dsh plugin --profile <profile> add @yzqzy/dsh-roster
    ```
 
    A workspace that already depends on the package can add it as a `link:` dependency like any other bundle.
 
-2. Point the plugin at your files. The plugin Config lives in the bundle's own `cordis.patch.yml` or in your profile patch; a by-id override replaces the whole `config`, so restate every field:
+2. Point the plugin at your files. Put the plugin Config in your profile patch, or in your app template's main section so `gen` writes it into the generated patch; a by-id override replaces the whole `config`, so restate every field:
 
    ```yaml
    - id: roster
@@ -64,15 +67,21 @@ Requirements: DSH `^0.3.0-rc.4` (see `engines.dsh` in package.json); Node 24 (sh
 
    Relative paths resolve against the profile directory; absolute paths are kept as-is. The plugin has zero dependencies and declares no Config schema — `resolveConfig` validates by hand (non-strings fall back to defaults). Without `restartCommand` the console still saves and generates, but **Apply** is disabled.
 
-3. Run `dsh-roster init` in your app directory: it writes `roster.json` (built-in sample + `childPreset: ""`), the main-section template `cordis.template.yml` (see [Template](#template)), and the optional dedicated child preset `child.yml`. Writing them by hand also works — the preset / slot skeletons ship inside the package; you never write them.
+3. Run `node /path/to/dsh-roster/gen.mjs init` in your app directory — a DSH bundle root: an existing bundle you ship, or a directory of your own. For a new directory, add a `package.json` with `"name"`, `"private": true` and `"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }`; `dsh plugin add` needs it to load the generated patch. `init` writes `roster.json` (built-in sample + `childPreset: ""`), the main-section template `cordis.template.yml` (see [Template](#template)), and the optional dedicated child preset `child.yml`. The template ships with no providers: add your own provider rows to the main section (the base DeepSeek providers work if their key is configured). Writing them by hand also works — the preset / slot skeletons ship inside the package; you never write them.
 
-4. Generate, then restart DSH:
+4. Generate the patch:
 
    ```bash
-   npx dsh-roster gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
+   node /path/to/dsh-roster/gen.mjs gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
    ```
 
-5. Open **Role orchestration** in the left sidebar. **Save** writes `roster.json` and regenerates the patch; **Apply** preflights, asks for confirmation once, and restarts.
+5. Install the app directory as a bundle and restart DSH (skip the install if it is already a loaded bundle):
+
+   ```bash
+   dsh plugin --profile <profile> add /path/to/your-app
+   ```
+
+6. Open **Role orchestration** in the left sidebar. **Save** writes `roster.json` and regenerates the patch; **Apply** preflights, asks for confirmation once, and restarts.
 
 ## Roster file
 
@@ -172,7 +181,7 @@ Across all routes: non-owner → `403`; non-POST → `405`; a thrown handler err
 
 ## First run
 
-The fresh-app-directory path: `dsh plugin add` installs the plugin → run `dsh-roster init` in the app directory (or open **Role orchestration** and press **Initialize files** in the empty state — the button is exactly `dsh-roster init`) → edit `cordis.template.yml`: the template ships with no providers, so add yours to the main section (for a dedicated child preset, mount the `child.yml` block in the main section and set the top-level `childPreset` in roster.json) → generate (`npx dsh-roster gen`; a bundle usually wires it as `npm run gen`) → restart DSH. Then open **Role orchestration** for day-to-day edits.
+The fresh-app-directory path: `dsh plugin add` installs the plugin → run `node /path/to/dsh-roster/gen.mjs init` in the app directory (or open **Role orchestration** and press **Initialize files** in the empty state — the button runs the same `init`) → edit `cordis.template.yml`: the template ships with no providers, so add yours to the main section (for a dedicated child preset, mount the `child.yml` block in the main section and set the top-level `childPreset` in roster.json) → generate (`node /path/to/dsh-roster/gen.mjs gen`; a bundle usually wires it as `npm run gen`) → install the app directory as a bundle (`dsh plugin --profile <profile> add <app dir>`; skip if it is already a loaded bundle) → restart DSH. Then open **Role orchestration** for day-to-day edits.
 
 On a standalone install without a `roster.json` the console starts empty with **Create from sample**, **New plan** and **Initialize files**. **Create from sample** loads the built-in sample plan — five roles, structure only, every provider / model / effort left blank. The three fields are optional as a group, so the sample saves as-is: a role left blank presets no model, and the lead picks one per call. Two suggestions when you do fill them in: give the reviewer a model from a different family than the coder's — it sees problems the writer cannot see itself; and the lead can pass provider / model / effort per call to upgrade a role (say, the coder) temporarily. **Save** writes `roster.json` and regenerates the patch only once validation passes.
 
@@ -190,11 +199,11 @@ Restart is a user action. The plugin registers no agent tool, so an agent can ne
 ## CLI
 
 ```
-# installed package (bin link / npx)
+# straight from a checkout (no npm release or bin link needed; the `gen` subcommand is optional)
+node /path/to/dsh-roster/gen.mjs gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
+node /path/to/dsh-roster/gen.mjs --help
+# when your app directory depends on the package (link:), the bin link works too
 npx dsh-roster gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
-# straight from a checkout (no bin link needed; the `gen` subcommand is optional)
-node gen.mjs --roster roster.json --template cordis.template.yml --out cordis.patch.yml
-node gen.mjs --help
 ```
 
 | Subcommand | Purpose |

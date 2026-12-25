@@ -35,19 +35,22 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
 
 ## 快速开始
 
-要求：DSH `^0.3.0-rc.4`（见 package.json 的 `engines.dsh`）；Node 24（随 DSH 自带）。无构建步骤，无第三方依赖。macOS、Linux、Windows 均可用。
+要求：DSH `^0.3.0-rc.4`（见 package.json 的 `engines.dsh`，旧版本加载时会拒绝）；Node 24（随 DSH 自带）。无构建步骤，无第三方依赖。macOS、Linux、Windows 均可用。
 
-1. 把 bundle 装进 profile：
+不用等 npm 发布：克隆本仓库，把该检出装进一个 DSH profile 即可试用。下面的命令直接跑检出里的 `gen.mjs`。
+
+1. 克隆，然后把 bundle 装进 profile：
 
    ```bash
-   dsh plugin --profile <profile> add @yzqzy/dsh-roster
-   # 或从本地检出：
+   git clone https://github.com/yzqzy/dsh-roster.git
    dsh plugin --profile <profile> add /path/to/dsh-roster
+   # 或发布后从 npm：
+   dsh plugin --profile <profile> add @yzqzy/dsh-roster
    ```
 
    已经依赖本包的工作区可以像其他 bundle 一样用 `link:` 依赖引入。
 
-2. 把插件指向你的文件。插件 Config 写在 bundle 自己的 `cordis.patch.yml` 或你的 profile patch 里；按 id 覆盖会替换整个 `config`，所以要重述每个字段：
+2. 把插件指向你的文件。插件 Config 写在 profile patch 里，或写进应用模板的主段（这样 `gen` 会把它带进生成的 patch）；按 id 覆盖会替换整个 `config`，所以要重述每个字段：
 
    ```yaml
    - id: roster
@@ -64,15 +67,21 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
 
    相对路径相对 profile 目录解析，绝对路径原样保留。插件零依赖、不声明 Config schema，由 `resolveConfig` 手工校验（非字符串按缺省处理）。没有 `restartCommand` 时控制台仍可保存和生成，但「应用」不可点。
 
-3. 在应用目录跑 `dsh-roster init`：写 `roster.json`（内置示例 + `childPreset: ""`）、主段模板 `cordis.template.yml`（见[模板](#模板)）和可选的专用子级 preset `child.yml`。手写亦可——preset / slot 骨架在包内，不用你写。
+3. 在应用目录跑 `node /path/to/dsh-roster/gen.mjs init`——应用目录就是一个 DSH bundle 根（已有的 bundle；或你自己的目录）。新目录要先补一个 `package.json`：`"name"`、`"private": true` 和 `"dsh": { "bundle": { "patch": "./cordis.patch.yml" } }`；`dsh plugin add` 靠它加载生成的 patch。`init` 写 `roster.json`（内置示例 + `childPreset: ""`）、主段模板 `cordis.template.yml`（见[模板](#模板)）和可选的专用子级 preset `child.yml`。模板不带任何 provider：把你的 provider 行补进主段（配置了 key 的话，基础包的 DeepSeek provider 也能直接用）。手写亦可——preset / slot 骨架在包内，不用你写。
 
-4. 生成，然后重启 DSH：
+4. 生成 patch：
 
    ```bash
-   npx dsh-roster gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
+   node /path/to/dsh-roster/gen.mjs gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
    ```
 
-5. 在左侧菜单打开「角色编排」。「保存」写 `roster.json` 并重新生成 patch；「应用」预检、确认一次、重启。
+5. 把应用目录作为 bundle 装进 profile，然后重启 DSH（已经装好的 bundle 可跳过）：
+
+   ```bash
+   dsh plugin --profile <profile> add /path/to/your-app
+   ```
+
+6. 在左侧菜单打开「角色编排」。「保存」写 `roster.json` 并重新生成 patch；「应用」预检、确认一次、重启。
 
 ## roster 文件
 
@@ -172,7 +181,7 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 
 ## 首次使用
 
-全新应用目录的路径：`dsh plugin add` 装好插件 → 在应用目录跑 `dsh-roster init`（或打开「角色编排」，点空态的「初始化文件」按钮——它就是 `dsh-roster init`）→ 编辑 `cordis.template.yml`：模板不带任何 provider，把你的 providers 补进主段（需要专用子级时，把 `child.yml` 的块挂进主段并在 roster.json 顶层写 `childPreset`）→ 生成（`npx dsh-roster gen`，bundle 里通常配成 `npm run gen`）→ 重启 DSH。之后在左侧菜单打开「角色编排」日常编辑。
+全新应用目录的路径：`dsh plugin add` 装好插件 → 在应用目录跑 `node /path/to/dsh-roster/gen.mjs init`（或打开「角色编排」，点空态的「初始化文件」按钮——它跑的是同一个 `init`）→ 编辑 `cordis.template.yml`：模板不带任何 provider，把你的 providers 补进主段（需要专用子级时，把 `child.yml` 的块挂进主段并在 roster.json 顶层写 `childPreset`）→ 生成（`node /path/to/dsh-roster/gen.mjs gen`，bundle 里通常配成 `npm run gen`）→ 把应用目录作为 bundle 装进 profile（`dsh plugin --profile <profile> add <应用目录>`；已经装好则可跳过）→ 重启 DSH。之后在左侧菜单打开「角色编排」日常编辑。
 
 独立安装还没有 `roster.json` 时，控制台空态提供「从示例创建 / 新建方案 / 初始化文件」。「从示例创建」会载入内置示例方案——五个角色、只含结构，provider / model / effort 全部留空。三个字段整体可选，示例可以直接保存：留空的角色不预设模型，由 lead 每次调用现场挑。填充时两个建议：reviewer 用与 writer 不同家族的模型，看得见 writer 自己看不见的问题；lead 也可以在调用里传 provider / model / effort 临时升级某个角色（比如 coder）。「保存」通过校验后才写 `roster.json` 并重新生成 patch。
 
@@ -190,11 +199,11 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 ## 命令行
 
 ```
-# 装包后（bin 链接 / npx）
+# 直接从检出跑（不需要 npm 发布或 bin 链接；`gen` 子命令可省）
+node /path/to/dsh-roster/gen.mjs gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
+node /path/to/dsh-roster/gen.mjs --help
+# 应用目录已以 link: 依赖本包时，bin 链接也可用
 npx dsh-roster gen --roster roster.json --template cordis.template.yml --out cordis.patch.yml
-# 仓库内直接跑（不依赖 bin 链接；gen 子命令可省）
-node gen.mjs --roster roster.json --template cordis.template.yml --out cordis.patch.yml
-node gen.mjs --help
 ```
 
 | 子命令 | 作用 |
