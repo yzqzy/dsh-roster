@@ -18,6 +18,8 @@ const FLOW_SCALAR_RE = /^[A-Za-z0-9._:/-]+$/;
 const YAML_UNSAFE_RE = /[:#{}[\]&*!|>'"%@`]/;
 const YAML_RESERVED_RE = /^(?:null|true|false|yes|no|on|off|~)$/i;
 const NUMBERISH_RE = /^[-+]?(\d+\.?\d*|\.\d+)$/;
+// DSH 内置的 agent preset id：presetId 是生成的会话模式 id，不得撞这些名字。
+const BUILTIN_PRESET_IDS = new Set(['standard', 'chat', 'ptc', 'minimal', 'cordis']);
 
 /** roster 名进 name: / description: 裸标量：限长、禁 YAML 特殊标点、禁保留词与数字形态（防类型强转）。 */
 function isSafeName(name) {
@@ -55,6 +57,20 @@ export function validate(roster) {
   if (roster.childPreset !== undefined && roster.childPreset !== ''
     && (typeof roster.childPreset !== 'string' || !ID_RE.test(roster.childPreset))) {
     errors.push(`childPreset: 必须匹配 /^[a-z][a-z0-9-]*$/，得到「${roster.childPreset}」`);
+  }
+  // presetId：生成的会话模式 id（可选顶层字段，缺省 'roster'，见 presetIdOf）。
+  // 应用不同方案只换 preset 内容、不换 id，旧会话才不会因方案 id 消失而打不开。
+  if (roster.presetId !== undefined
+    && (typeof roster.presetId !== 'string' || roster.presetId === '' || !ID_RE.test(roster.presetId))) {
+    errors.push(`presetId: 必须匹配 /^[a-z][a-z0-9-]*$/，得到「${String(roster.presetId)}」`);
+  }
+  const presetId = presetIdOf(roster);
+  // 会话模式 id 不能与专用子级 preset 撞车，也不能占用 DSH 内置模式 id。
+  if (roster.childPreset !== undefined && roster.childPreset !== '' && presetId === roster.childPreset) {
+    errors.push(`presetId: 不能等于 childPreset「${roster.childPreset}」`);
+  }
+  if (BUILTIN_PRESET_IDS.has(presetId)) {
+    errors.push(`presetId: 不能用 DSH 内置模式 id「${presetId}」`);
   }
   const rosters = roster.rosters;
   if (!Array.isArray(rosters) || rosters.length === 0) {
@@ -164,6 +180,11 @@ export function validate(roster) {
   return { ok: errors.length === 0, errors, warnings };
 }
 
+/** 生成的会话模式 id：roster.presetId ?? 'roster'。方案 id 只是 roster.json 里的身份，不进 preset。 */
+export function presetIdOf(roster) {
+  return roster?.presetId ?? 'roster';
+}
+
 /** persona 角色行：`name = description`，writes 为 true 追加 ` (writes files)`，`; ` 连接。 */
 function rolesLine(roles) {
   return roles
@@ -247,14 +268,15 @@ const PLAN_MODE_GROUP = [
   "                    When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask \"should I proceed?\" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.",
 ].join('\n');
 
-/** 渲染一个 roster 的 preset 块；@@SLOTS@@ 原位替换为各角色 slot 顺次拼接。 */
-function renderPreset(roster, presetSkeleton, slotSkeleton, childPreset) {
+/** 渲染一个 roster 的 preset 块；@@SLOTS@@ 原位替换为各角色 slot 顺次拼接。presetId 是固定的会话模式 id。 */
+function renderPreset(roster, presetSkeleton, slotSkeleton, childPreset, presetId) {
   if (!presetSkeleton.includes('@@SLOTS@@')) {
     throw new Error('preset 骨架必须包含 @@SLOTS@@（独立成行）');
   }
   const roles = roster.roles;
   const text = fill(presetSkeleton, {
-    ID: roster.id,
+    ID: presetId,
+    PLAN_ID: roster.id,
     NAME: roster.name,
     ORDER: String(roster.order),
     DESCRIPTION: `${roster.name}：精简工具集 + ${roles.length} 个按角色委派的 delegate_* + workflow；lead 拆任务、验收、合并`,
@@ -284,7 +306,8 @@ function renderPreset(roster, presetSkeleton, slotSkeleton, childPreset) {
 
 /**
  * 用 roster 渲染主段文本，返回生成的 patch 文本。
- * mainText 可用 @@DEFAULT@@（= roster.default）和 @@PRESETS@@（= 生效方案 roster.default 的那一个 preset 块）；
+ * mainText 可用 @@DEFAULT@@（= 生成的会话模式 id，presetIdOf(roster)，固定不随方案变化）、
+ * @@PLAN_ID@@（= 当前生效方案 roster.default 的 id）和 @@PRESETS@@（= 生效方案那一个 preset 块）；
  * 其余方案留在 roster.json 里作为可切换的备选配置，不生成会话模式。
  * skeletons = { preset, slot }（包内骨架的原文，见 loadSkeletons）。
  * roster 非法时抛错，错误信息为全部校验错误行。
@@ -303,8 +326,8 @@ export function renderTemplate(mainText, roster, skeletons) {
   const childPreset = roster.childPreset;
   const active = roster.rosters.find(item => item.id === roster.default);
   if (active === undefined) throw new Error(`default「${roster.default}」不匹配任何 rosters[].id`);
-  const presets = renderPreset(active, preset, slot, childPreset);
-  let head = fill(mainText, { DEFAULT: roster.default }).split('@@PRESETS@@').join(presets);
+  const presets = renderPreset(active, preset, slot, childPreset, presetIdOf(roster));
+  let head = fill(mainText, { DEFAULT: presetIdOf(roster), PLAN_ID: active.id }).split('@@PRESETS@@').join(presets);
   if (head !== '' && !head.endsWith('\n')) head += '\n';
   return head;
 }

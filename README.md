@@ -8,7 +8,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-A *plan* (stored as a roster in `roster.json`) is a table of roles for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) delegation: which `delegate_*` tools a lead has, what each role does, whether it writes files, and which provider / model / reasoning effort it presets by default (the three are optional as a group). `dsh-roster` turns only the default plan (`default`) into one session preset; the other plans stay in the same `roster.json` as switchable alternatives, and the **Role orchestration** page in the left sidebar edits them.
+A *plan* (stored as a roster in `roster.json`) is a table of roles for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) delegation: which `delegate_*` tools a lead has, what each role does, whether it writes files, and which provider / model / reasoning effort it presets by default (the three are optional as a group). `dsh-roster` turns only the default plan (`default`) into one session preset; the other plans stay in the same `roster.json` as switchable alternatives, and the **Role orchestration** page in the left sidebar edits them. The session preset id is fixed — the optional top-level `presetId` of `roster.json` (default `roster`) — so applying another plan only swaps the preset content, never the id: after a restart, existing sessions automatically pick up the new template.
 
 Presets cannot be generated at runtime: the DSH loader copies `insert` entries literally and never evaluates `!!js` inside them. So `dsh-roster` generates the patch **before boot** — `roster.json` → `gen` → `cordis.patch.yml` → restart — and the console's **Apply** button asks for confirmation first, then validates, saves, preflights and restarts.
 
@@ -107,9 +107,10 @@ You do not need an npm release to try it: clone this repository and install that
 
 | Field | Rule |
 | --- | --- |
-| `default` | The `id` of the default plan. Must exist. Only this plan is rendered as a session preset; the other plans stay saved in `roster.json`; Apply in the console sets it to the currently selected plan. |
+| `default` | The `id` of the default plan. Must exist. Only this plan is rendered as a session preset (the session preset id itself is the fixed `presetId`, not this plan id); the other plans stay saved in `roster.json`; Apply in the console sets it to the currently selected plan. |
 | `childPreset` | Optional. Shown as **Sub-agent mode**. The `agentPreset` of every `delegate_*` slot: the id of your dedicated child preset (`[a-z][a-z0-9-]*`). Empty / absent = **Same as the main agent**: the line is not rendered and children inherit the parent preset. |
-| `rosters[].id` | `[a-z][a-z0-9-]*`. Becomes the preset `id`; the patch entry is `preset-<id>`. Editable in the console at any time; it takes effect after Apply, and renaming the default plan or the id referenced by Sub-agent mode updates the matching top-level reference. |
+| `presetId` | Optional, default `roster`. The fixed id of the generated session preset (`[a-z][a-z0-9-]*`); it must differ from a non-empty `childPreset` and may not be a DSH built-in preset id (`standard` / `chat` / `ptc` / `minimal` / `cordis`). Applying a different plan changes the preset content, never this id. |
+| `rosters[].id` | `[a-z][a-z0-9-]*`. The plan's identity inside `roster.json` only — it is not the session preset id; the patch entry is `preset-<presetId>`. Editable in the console at any time; it takes effect after Apply, and renaming the default plan or the id referenced by Sub-agent mode updates the matching top-level reference. |
 | `rosters[].name` | Plan name shown in the preset menu. Bare scalar: subject to the YAML safety rules below. |
 | `rosters[].order` | Preset menu order of the default plan; lower comes first (alternative plans generate no preset). |
 | `rosters[].leadRules` | Optional. One paragraph per item — rendered as the persona's numbered `Rules:` block right after the generic discipline sentence. Each item is a single line: no newlines, no `@@`. Empty / absent = the whole block is omitted. |
@@ -132,20 +133,22 @@ The template has two layers, each owning half of the result:
 - **Package skeletons** (`templates/preset.yml` + `templates/slot.yml`): the fixed part of every preset — generic lead persona, slim tool list, compaction / delegation groups, one `delegate_<role>` slot per role. They ship with the package and are read by `gen` from fixed paths (resolved against the package itself, independent of cwd); they are not configurable.
 - **App-dir main section** (`cordis.template.yml`): your host configuration — providers, an optional dedicated child preset, third-party rows — plus one `@@PRESETS@@`. `dsh-roster init` copies the package's `templates/main.yml` over as a starting point; `emit-template` adds that same copy to an app directory that already has a plan file but no template.
 
-`gen` composes the patch from main section + skeletons: the main section gets `@@DEFAULT@@`, and only the default plan (`roster.default`) renders one preset block spliced into `@@PRESETS@@`. Placeholders are plain-text substitutions; `{{model}}` inside persona text is left untouched.
+`gen` composes the patch from main section + skeletons: the main section gets `@@DEFAULT@@` (the fixed session preset id) and `@@PLAN_ID@@` (the active plan id), and only the default plan (`roster.default`) renders one preset block spliced into `@@PRESETS@@`. Placeholders are plain-text substitutions; `{{model}}` inside persona text is left untouched.
 
 Main-section placeholders:
 
 | Placeholder | Replaced with |
 | --- | --- |
-| `@@DEFAULT@@` | `roster.default` |
+| `@@DEFAULT@@` | The generated session preset id (top-level `presetId`, default `roster`) — fixed, never a plan id |
+| `@@PLAN_ID@@` | The active plan's id (`roster.default`); the main section fills it directly, and the preset skeleton also consumes it to generate the `# dsh-roster:plan=` marker line |
 | `@@PRESETS@@` | The single preset block rendered from the default plan (`roster.default`) |
 
 Skeleton placeholders (fixed inside the package, listed for reference):
 
 | Skeleton | Placeholder | Replaced with |
 | --- | --- | --- |
-| preset | `@@ID@@` / `@@NAME@@` / `@@ORDER@@` | The plan's id / name / order |
+| preset | `@@ID@@` / `@@NAME@@` / `@@ORDER@@` | The session preset id (`presetId`) / the active plan's name / order |
+| preset | `@@PLAN_ID@@` | The active plan's id, used to generate the `# dsh-roster:plan=` marker line |
 | preset | `@@DESCRIPTION@@` | `<name>：精简工具集 + <N> 个按角色委派的 delegate_* + workflow；lead 拆任务、验收、合并` (`N` = role count) |
 | preset | `@@ROLES_LINE@@` | `name = description` (` (writes files)` appended when `writes` is true), joined with `; ` |
 | preset | `@@LEAD_RULES@@` | Own line: with non-empty `rosters[].leadRules` it becomes a blank line, `Rules:` and one numbered line per rule, indented like the persona block; empty / absent the line is removed and no blank line is left |
@@ -177,7 +180,7 @@ The host side (`index.js`) registers seven exact POST routes on the host webServ
 | `/dsh-roster/seed` | — | `{ ok: true, seed }` — the built-in sample plan | — |
 | `/dsh-roster/consume-applied` | — | `{ ok: true, appliedAt }` — reads and deletes the marker | — |
 
-Across all routes: non-owner → `403`; non-POST → `405`; a thrown handler error → `500 { ok:false, error }`. When unconfigured, `read` answers `configured: false` with `roster` / `dirty` / `applied` / `appliedDefault` = `null` and `childPreset` = `''`. `presets` lists the available child preset ids. `applied` is whole-patch: the current disk patch matches the one loaded at Host startup byte for byte; while it is not applied the plan-list header shows **Changes pending apply**. `appliedDefault` is the `default` of `agent-preset-registry` in the startup snapshot — the plan currently running as the new-session default (`null` if unreadable), and the source of the per-row **Applied** pill. `sessions` / `subagents` are always `null` for now (no countable service can be injected safely); the confirmation dialog no longer shows these counters.
+Across all routes: non-owner → `403`; non-POST → `405`; a thrown handler error → `500 { ok:false, error }`. When unconfigured, `read` answers `configured: false` with `roster` / `dirty` / `applied` / `appliedDefault` = `null` and `childPreset` = `''`. `presets` lists the available child preset ids. `applied` is whole-patch: the current disk patch matches the one loaded at Host startup byte for byte; while it is not applied the plan-list header shows **Changes pending apply**. `appliedDefault` is the plan id from the `dsh-roster:plan=` marker in the startup snapshot's patch — the plan currently running (`null` if unreadable); old patches generated without the marker fall back to the `default` of `agent-preset-registry`. It is the source of the per-row **Applied** pill. `sessions` / `subagents` are always `null` for now (no countable service can be injected safely); the confirmation dialog no longer shows these counters.
 
 ## First run
 
@@ -189,7 +192,7 @@ On a standalone install without a `roster.json` the console starts empty with **
 
 The page registers in the left sidebar as a standalone, session-independent view.
 
-- **Left column:** the plan list lists every saved plan (switchable alternatives); clicking a row selects the plan to edit/apply (single highlighted row; initially the plan matching `default`). The green **Applied** pill marks only the default plan in the currently running config (the `appliedDefault` read from the Host startup snapshot; unique in the list; tooltip "Currently applied plan (default for new sessions)"), and **Unsaved** marks a plan whose draft differs from its saved version (checked per plan). The list header shows **Changes pending apply** only while disk and running config differ (tooltip: apply and restart to activate). Selection and applied plan may differ: the selected plan is the target of the next **Apply**, and after applying the applied marker moves to it. Alternative plans stay in `roster.json` and do not show up in the menu. Add, duplicate and remove plans. **Copy** deep-copies the roles, rules and plan mode into a new plan right below the source, with a "copy" name and a unique id that stays editable any time.
+- **Left column:** the plan list lists every saved plan (switchable alternatives); clicking a row selects the plan to edit/apply (single highlighted row; initially the plan matching `default`). The green **Applied** pill marks the plan whose id matches the `dsh-roster:plan=` marker read from the Host startup snapshot's patch (`appliedDefault`; old patches without the marker fall back to the registry `default`; unique in the list; tooltip "Currently applied plan (default for new sessions)"), and **Unsaved** marks a plan whose draft differs from its saved version (checked per plan). The list header shows **Changes pending apply** only while disk and running config differ (tooltip: apply and restart to activate). Selection and applied plan may differ: the selected plan is the target of the next **Apply**, and after applying the applied marker moves to it. Alternative plans stay in `roster.json` and do not show up in the menu. Add, duplicate and remove plans. **Copy** deep-copies the roles, rules and plan mode into a new plan right below the source, with a "copy" name and a unique id that stays editable any time.
 - **Right:** **Basics** (`id`, `name`, `order`, **Plan mode**, **Lead rules**), **Sub-agent mode** (default **Same as the main agent**), and the role table — `name`, `description`, `writes`, `provider`, `model`, `effort`. Provider / model / effort are optional dropdowns fed by the models configured in the running DSH; efforts follow the selected model.
 - **Empty state:** **Create from sample**, **New plan**, **Initialize files**.
 - **Save / Apply:** at the bottom of the right panel. **Save** validates the draft, writes `roster.json` and runs `gen` — it saves the template **without switching the active plan** (`default` stays unchanged; if you edited the active plan, the list header then shows **Changes pending apply** and you still need Apply + restart; if you edited an alternative plan, only the saved alternative template changes). **Apply** shows **one** confirmation dialog first (saved plan count, roles per plan and the interruption notice); only after confirming does it validate the draft, set `default` to the currently selected plan, write `roster.json`, run `gen`, preflight patch consistency and `restartCommand`, and run `restartCommand` detached from the server's process group; the page reloads after the server returns. Cancelling changes nothing; validation / preflight errors are shown on the page and no restart happens; Apply is disabled with an "already matches" hint when nothing changed and the selected plan is already the default.
@@ -221,7 +224,7 @@ npx dsh-roster gen --roster roster.json --template cordis.template.yml --out cor
 | `--force` | init / emit-template: overwrite existing files (without it, emit-template exits `1` on an existing target). |
 | `--help` | Print usage. |
 
-Invalid input (bad `id`, `name` or `childPreset`, duplicate plan id or role name, missing `default`, YAML safety rules) exits `1` and names the path.
+Invalid input (bad `id`, `name`, `childPreset` or `presetId`, a `presetId` equal to `childPreset` or to a DSH built-in preset id, duplicate plan id or role name, missing `default`, YAML safety rules) exits `1` and names the path.
 
 | Package export | Points at |
 | --- | --- |

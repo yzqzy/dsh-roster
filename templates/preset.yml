@@ -1,4 +1,5 @@
     # ── 主 agent preset：由 @yzqzy/dsh-roster gen 按 roster.json 生成 ────────────────
+    # dsh-roster:plan=@@PLAN_ID@@
     - id: preset-@@ID@@
       name: '@deepseek-ai/dsh-agent-preset'
       config:

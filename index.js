@@ -120,14 +120,15 @@ function fingerprintOfText(text) {
 
 /**
  * 服务启动时加载的 patch 快照：apply() 在 Host 启动阶段跑，那一刻读到的 patch 文本就是
- * 服务真正加载的配置。指纹用于整份配置是否已应用；文本用于读出当前运行的默认方案。
+ * 服务真正加载的配置。指纹用于整份配置是否已应用；文本用于读出生成物标记
+ * dsh-roster:plan= 里的方案 id（当前运行的方案）。
  */
 function snapshotOf(cfg) {
   const text = isConfigured(cfg) ? readTextOrNull(cfg.patchPath) : null;
   return text === null ? null : { fingerprint: fingerprintOfText(text), text };
 }
 
-/** 从启动快照的 patch 里读 agent-preset-registry 的 default（当前运行的默认方案）；找不到 → null。 */
+/** 从启动快照的 patch 里读 agent-preset-registry 的 default（旧生成物的回退读法）；找不到 → null。 */
 function defaultOfPatch(text) {
   if (typeof text !== 'string') return null;
   const lines = text.split('\n');
@@ -145,11 +146,22 @@ function defaultOfPatch(text) {
 }
 
 /**
+ * 读当前运行的方案 id：优先匹配生成物标记 # dsh-roster:plan=<方案 id>（新版 gen 写在
+ * preset 块头两条注释里）；旧版生成物没有标记，回退到 defaultOfPatch 读 registry 的 default。
+ */
+function appliedPlanOfPatch(text) {
+  if (typeof text !== 'string') return null;
+  const match = /#\s*dsh-roster:plan=([A-Za-z0-9._-]+)/.exec(text);
+  return match !== null ? match[1] : defaultOfPatch(text);
+}
+
+/**
  * 读当前状态：未配置 → configured:false 且 roster / dirty / applied / appliedDefault 均为 null、childPreset:''。
  * roster.json 读不了 → roster:null、dirty:true。childPreset 取自解析出的 roster（字符串原样，
  * 缺失 / 非字符串 / roster 为 null 时为 ''）。
  * applied = 当前 patch 与服务启动时加载的那份逐字节相同；保存了未应用的改动后为 false。
- * appliedDefault = 启动快照里 agent-preset-registry 的 default（当前运行的默认方案）；读不出时为 null。
+ * appliedDefault = 启动快照里生成物标记 dsh-roster:plan= 的方案 id（当前运行的方案）；
+ * 旧生成物无标记时回退到 agent-preset-registry 的 default；都读不出时为 null。
  */
 export function readState(cfg, loaded = null) {
   if (!isConfigured(cfg)) {
@@ -169,7 +181,7 @@ export function readState(cfg, loaded = null) {
     : (loaded !== null && typeof loaded === 'object' && typeof loaded.fingerprint === 'string' ? loaded.fingerprint : null);
   const loadedText = loaded !== null && typeof loaded === 'object' && typeof loaded.text === 'string' ? loaded.text : null;
   const applied = loadedFp === null || current === null ? null : current === loadedFp;
-  const appliedDefault = defaultOfPatch(loadedText);
+  const appliedDefault = appliedPlanOfPatch(loadedText);
   return {
     configured: true,
     roster,

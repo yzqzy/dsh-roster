@@ -8,7 +8,7 @@ description: "一份 roster.json，多个备选方案 + 一个默认会话模式
 
 ## 概述
 
-*方案*（在 `roster.json` 里存为 roster）是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）委派用的角色表：lead 有哪些 `delegate_*` 工具、每个角色做什么、是否可写文件、默认预设哪个 provider / model / reasoning effort（三者整体可选）。`dsh-roster` 只把 `default` 指向的默认方案变成一个会话模式（preset）；其它方案留在同一个 `roster.json` 里作为可切换的备选配置，并在左侧菜单提供「角色编排」页面来编辑。
+*方案*（在 `roster.json` 里存为 roster）是 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）委派用的角色表：lead 有哪些 `delegate_*` 工具、每个角色做什么、是否可写文件、默认预设哪个 provider / model / reasoning effort（三者整体可选）。`dsh-roster` 只把 `default` 指向的默认方案变成一个会话模式（preset）；其它方案留在同一个 `roster.json` 里作为可切换的备选配置，并在左侧菜单提供「角色编排」页面来编辑。会话模式 id 固定——`roster.json` 顶层可选字段 `presetId`（缺省 `roster`）——应用别的方案只换 preset 内容、不换 id，重启后已有会话自动沿用新模板。
 
 preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，不会求值其中的 `!!js`。所以 `dsh-roster` 在**启动前**生成 patch——`roster.json` → `gen` → `cordis.patch.yml` → 重启——控制台的「应用」按钮做的只是最后这一步：先确认一次，确认后才校验、保存、预检并重启。
 
@@ -107,9 +107,10 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
 
 | 字段 | 规则 |
 | --- | --- |
-| `default` | 默认方案的 `id`，必须存在。只有它渲染成会话模式（preset）；其余方案留在 `roster.json` 里备选，控制台里点「应用」时自动设为当前选中的方案。 |
+| `default` | 默认方案的 `id`，必须存在。只有它渲染成会话模式（preset）（会话模式 id 本身是固定的 `presetId`，不是方案 id）；其余方案留在 `roster.json` 里备选，控制台里点「应用」时自动设为当前选中的方案。 |
 | `childPreset` | 可选，页面显示为「子智能体模式」。所有 `delegate_*` 槽的 `agentPreset`：专用子级 preset 的 id（`[a-z][a-z0-9-]*`）。空 / 缺省 =「与主 agent 相同」：槽里不渲染该行，子级继承父 preset。 |
-| `rosters[].id` | `[a-z][a-z0-9-]*`。即 preset 的 `id`；patch 条目为 `preset-<id>`。控制台里随时可改，应用后生效；改默认方案或子智能体模式指向的 id 时，对应顶层引用会同步跟到新 id。 |
+| `presetId` | 可选，缺省 `roster`。生成的会话模式的固定 id（`[a-z][a-z0-9-]*`）；不得等于非空 `childPreset`，也不得用 DSH 内置模式 id（`standard` / `chat` / `ptc` / `minimal` / `cordis`）。应用别的方案只换 preset 内容，不换这个 id。 |
+| `rosters[].id` | `[a-z][a-z0-9-]*`。只是方案在 `roster.json` 里的身份——不是会话模式 id；patch 条目为 `preset-<presetId>`。控制台里随时可改，应用后生效；改默认方案或子智能体模式指向的 id 时，对应顶层引用会同步跟到新 id。 |
 | `rosters[].name` | 显示在 preset 菜单里的方案名。裸标量：受下方 YAML 安全规则约束。 |
 | `rosters[].order` | 默认方案在 preset 菜单里的顺序，小的在前（备选方案不生成 preset）。 |
 | `rosters[].leadRules` | 可选。每条一段——渲染成 persona 里编号的 `Rules:` 块，紧跟通用纪律句之后。每条单行：禁换行、禁 `@@`。空 / 缺省 = 整块不渲染。 |
@@ -132,20 +133,22 @@ preset 无法在运行时生成：DSH 的 loader 原样复制 `insert` 条目，
 - **包内骨架**（`templates/preset.yml` + `templates/slot.yml`）：preset 的固定部分——通用 lead persona、精简工具列表、compaction / delegation 组、每个角色一个 `delegate_<role>` 槽。随包发布，`gen` 固定读取（路径相对包自身解析，与 cwd 无关），不可配置。
 - **应用目录主段**（`cordis.template.yml`）：使用者的宿主配置——providers、可选的专用子级 preset、第三方行——加一个 `@@PRESETS@@`。`dsh-roster init` 把包内 `templates/main.yml` 复制过来当起点；`emit-template` 给已有方案文件、还没有模板的应用目录补这一份。
 
-`gen` 用主段 + 骨架合成 patch：主段填 `@@DEFAULT@@`，只把默认方案（`roster.default`）渲染成一个 preset 块接进 `@@PRESETS@@`。占位符是纯文本替换；persona 里的 `{{model}}` 原样保留。
+`gen` 用主段 + 骨架合成 patch：主段填 `@@DEFAULT@@`（固定的会话模式 id）和 `@@PLAN_ID@@`（当前生效方案 id），只把默认方案（`roster.default`）渲染成一个 preset 块接进 `@@PRESETS@@`。占位符是纯文本替换；persona 里的 `{{model}}` 原样保留。
 
 主段占位符：
 
 | 占位符 | 替换为 |
 | --- | --- |
-| `@@DEFAULT@@` | `roster.default` |
+| `@@DEFAULT@@` | 生成的会话模式 id（顶层 `presetId`，缺省 `roster`）——固定，不是方案 id |
+| `@@PLAN_ID@@` | 当前生效方案的 id（`roster.default`）；主段直接填它，preset 骨架也消费它生成 `# dsh-roster:plan=` 标记行 |
 | `@@PRESETS@@` | 默认方案（`roster.default`）渲染出的一个 preset 块 |
 
 骨架占位符（包内固定，列出供参考）：
 
 | 骨架 | 占位符 | 替换为 |
 | --- | --- | --- |
-| preset | `@@ID@@` / `@@NAME@@` / `@@ORDER@@` | 方案的 id / name / order |
+| preset | `@@ID@@` / `@@NAME@@` / `@@ORDER@@` | 会话模式 id（`presetId`）/ 当前生效方案的 name / order |
+| preset | `@@PLAN_ID@@` | 当前生效方案 id，用于生成 `# dsh-roster:plan=` 标记行 |
 | preset | `@@DESCRIPTION@@` | `<name>：精简工具集 + <N> 个按角色委派的 delegate_* + workflow；lead 拆任务、验收、合并`（`N` = 角色数） |
 | preset | `@@ROLES_LINE@@` | `name = description`（`writes` 为 true 追加 ` (writes files)`），`; ` 连接 |
 | preset | `@@LEAD_RULES@@` | 独立成行：`rosters[].leadRules` 非空 → 变成空行 + `Rules:` + 每条一行编号规则，缩进随 persona 块；空 / 缺省 → 整行删除，不留空行 |
@@ -177,7 +180,7 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 | `/dsh-roster/seed` | — | `{ ok: true, seed }`——内置示例方案 | — |
 | `/dsh-roster/consume-applied` | — | `{ ok: true, appliedAt }`——读完即删 marker | — |
 
-全部路由通用：非 owner → `403`；非 POST → `405`；handler 抛错 → `500 { ok:false, error }`。未配置时 `read` 返回 `configured: false`，`roster` / `dirty` / `applied` / `appliedDefault` 为 `null`，`childPreset` 为 `''`。`presets` 是可用的子智能体 preset id 列表。`applied` 是整份 patch 级（当前磁盘与宿主启动时加载的逐字节一致），磁盘未应用时列表头显示「有改动待应用」；`appliedDefault` 是启动快照里 `agent-preset-registry` 的 `default`，即当前运行中、新会话默认使用的方案（也是列表行内「已应用」标记的来源，读不出为 `null`）。`sessions` / `subagents` 目前恒为 `null`（没有能安全注入的计数服务），确认弹窗不再展示这两个计数。
+全部路由通用：非 owner → `403`；非 POST → `405`；handler 抛错 → `500 { ok:false, error }`。未配置时 `read` 返回 `configured: false`，`roster` / `dirty` / `applied` / `appliedDefault` 为 `null`，`childPreset` 为 `''`。`presets` 是可用的子智能体 preset id 列表。`applied` 是整份 patch 级（当前磁盘与宿主启动时加载的逐字节一致），磁盘未应用时列表头显示「有改动待应用」；`appliedDefault` 是启动快照 patch 里生成物标记 `dsh-roster:plan=` 的方案 id，即当前运行中的方案（读不出为 `null`）；旧版生成物没有标记，回退到 `agent-preset-registry` 的 `default`。它也是列表行内「已应用」标记的来源。`sessions` / `subagents` 目前恒为 `null`（没有能安全注入的计数服务），确认弹窗不再展示这两个计数。
 
 ## 首次使用
 
@@ -189,7 +192,7 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 
 页面注册在左侧菜单，是独立于会话的全局视图。
 
-- **左列：** 方案列表列出保存的全部方案（可切换的备选配置）；点击行选中要编辑/应用的方案（单一选中高亮，初始选中当前 `default` 对应的方案）。行内「已应用」只标当前运行配置里的默认方案（宿主启动快照读出的 `appliedDefault`，全列表唯一，悬停「当前应用的方案（新会话默认）」），「未保存」标该方案草稿与已保存版本不同（逐方案判断）；列表头只在整份配置与磁盘不一致时提示「有改动待应用」（悬停：应用并重启后生效）。选中方案与已应用方案可以不同：选中的是下一次「应用」要切换到的方案，点「应用」后生效，已应用标记随之移动。其余方案留在 `roster.json` 里备选，不占菜单。可增删方案，也可复制方案（深拷贝角色表、规则与计划模式，紧接源方案插入，名称带「副本」，新 id 可随时改）。
+- **左列：** 方案列表列出保存的全部方案（可切换的备选配置）；点击行选中要编辑/应用的方案（单一选中高亮，初始选中当前 `default` 对应的方案）。行内「已应用」只标 id 与启动快照 patch 里 `dsh-roster:plan=` 标记一致的方案（`appliedDefault`；旧版生成物无标记时回退 registry `default`，全列表唯一，悬停「当前应用的方案（新会话默认）」），「未保存」标该方案草稿与已保存版本不同（逐方案判断）；列表头只在整份配置与磁盘不一致时提示「有改动待应用」（悬停：应用并重启后生效）。选中方案与已应用方案可以不同：选中的是下一次「应用」要切换到的方案，点「应用」后生效，已应用标记随之移动。其余方案留在 `roster.json` 里备选，不占菜单。可增删方案，也可复制方案（深拷贝角色表、规则与计划模式，紧接源方案插入，名称带「副本」，新 id 可随时改）。
 - **右侧：**「基本信息」（`id`、`name`、`order`、「计划模式」、「主 agent 规则」）、「子智能体模式」（默认「与主 agent 相同」）和角色表——`name`、`description`、`writes`、`provider`、`model`、`effort`。provider / model / effort 是可选下拉，数据来自运行中的 DSH 已配置的模型；effort 跟随所选模型。
 - **空态：**「从示例创建 / 新建方案 / 初始化文件」三个按钮。
 - **保存 / 应用：** 位于右栏底部。「保存」= 校验草稿、写 `roster.json`、跑 `gen`，**保存模板但不切换当前生效方案**（`default` 保持不变；改的是当前生效方案时保存后列表头显示「有改动待应用」，需再「应用」重启才生效；改备选方案则只保存备选模板）。「应用」= 先弹**一个**确认框，说明本次写入内容（方案数、各方案角色数）与中断提醒；点「确定重启」后才校验草稿、把当前选中的方案设为 `default`、写 `roster.json`、跑 `gen`、预检 patch 一致性与 `restartCommand`，然后以脱离服务进程组的方式运行 `restartCommand`，页面等服务回来后自动刷新。点取消不改任何文件；校验 / 预检失败在页面内显示错误，不重启；已与运行配置一致（没有改动且选中方案就是当前默认）时「应用」禁用并提示无需应用。
@@ -221,7 +224,7 @@ npx dsh-roster gen --roster roster.json --template cordis.template.yml --out cor
 | `--force` | init / emit-template：覆盖已存在的文件（emit-template 缺它时对已存在目标退出 `1`）。 |
 | `--help` | 打印用法。 |
 
-非法输入（`id` / `name` / `childPreset` 格式错、方案 id 或角色名重复、`default` 不存在、YAML 安全规则不过）退出 `1` 并指出路径。
+非法输入（`id` / `name` / `childPreset` / `presetId` 格式错、`presetId` 等于 `childPreset` 或 DSH 内置模式 id、方案 id 或角色名重复、`default` 不存在、YAML 安全规则不过）退出 `1` 并指出路径。
 
 | 包导出 | 指向 |
 | --- | --- |

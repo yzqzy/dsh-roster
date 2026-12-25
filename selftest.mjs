@@ -50,6 +50,7 @@ group('(a) golden：主段 + 包内骨架 + roster → expected.yml 逐字节一
   assert.ok(mainText.includes('@@DEFAULT@@') && mainText.includes('@@PRESETS@@'), '主段 fixture 必须带 @@DEFAULT@@ / @@PRESETS@@');
   assert.ok(!mainText.includes('TEMPLATE@@'), '主段 fixture 不得再有三段式骨架 marker');
   assert.strictEqual(renderTemplate(mainText, roster, skeletons), expectedText);
+  assert.ok(expectedText.includes('# dsh-roster:plan=roster'), '生成物带 dsh-roster:plan= 标记（方案 id）');
   assert.ok(expectedText.includes('plan-mode'), 'planMode:true → preset 含 plan mode 组');
   assert.ok(expectedText.includes('\n                Rules:\n                1. '), 'leadRules → persona 含编号 Rules: 块');
   assert.strictEqual(expectedText.split('agentPreset: roster-child').length - 1, 5, 'childPreset 渲染成 5 个槽的 agentPreset（每角色一处）');
@@ -247,6 +248,33 @@ group('(b) validate：坏 id / 重名角色 / 缺 default / 坏角色名 / YAML 
     assert.strictEqual(v.ok, false, `childPreset「${bad}」应被拒`);
     assert.ok(v.errors.some(line => line.startsWith('childPreset')), v.errors.join('\n'));
   }
+
+  // presetId：缺省 = 'roster'（不写字段也合法）；给了必须是非空字符串且匹配 ID_RE
+  const planBase = { id: 'a', name: 'A', order: 1, roles: [role('coder')] };
+  assert.strictEqual(validate({ presetId: 'roster', default: 'a', rosters: [{ ...planBase }] }).ok, true, '合法 presetId 通过');
+  for (const bad of ['Bad', 'a b', '42', 42, '', null]) {
+    const v = validate({ presetId: bad, default: 'a', rosters: [{ ...planBase }] });
+    assert.strictEqual(v.ok, false, `presetId「${String(bad)}」应被拒`);
+    assert.ok(
+      v.errors.some(line => line.startsWith('presetId') && line.includes('必须匹配')),
+      v.errors.join('\n'),
+    );
+  }
+  // presetId 不能等于非空 childPreset；不能用 DSH 内置模式 id
+  const eqChild = validate({ presetId: 'roster-child', childPreset: 'roster-child', default: 'a', rosters: [{ ...planBase }] });
+  assert.strictEqual(eqChild.ok, false);
+  assert.ok(
+    eqChild.errors.some(line => line.startsWith('presetId') && line.includes('不能等于 childPreset')),
+    eqChild.errors.join('\n'),
+  );
+  for (const builtin of ['standard', 'chat', 'ptc', 'minimal', 'cordis']) {
+    const v = validate({ presetId: builtin, default: 'a', rosters: [{ ...planBase }] });
+    assert.strictEqual(v.ok, false, `presetId「${builtin}」是 DSH 内置模式 id，应被拒`);
+    assert.ok(
+      v.errors.some(line => line.startsWith('presetId') && line.includes('不能用 DSH 内置模式 id')),
+      v.errors.join('\n'),
+    );
+  }
 });
 
 // (c) 两个 roster 各出一个 preset 块、按 rosters 顺序；{{model}} 原样保留；childPreset 空删行
@@ -259,15 +287,16 @@ group('(c) renderTemplate：只渲染生效方案、{{model}} 保留、writes �
     ],
   };
   const out = renderTemplate('@@PRESETS@@\n', two, skeletons);
-  assert.ok(out.includes('- id: preset-alpha'), '只渲染 default 指向的生效方案 alpha');
-  assert.ok(!out.includes('preset-beta'), '非生效方案 beta 不生成 preset');
+  assert.ok(out.includes('- id: preset-roster'), 'preset id 固定为 presetId（缺省 roster）');
+  assert.ok(out.includes('name: 模式甲') && out.includes('# dsh-roster:plan=alpha'), '只渲染 default 指向的生效方案 alpha（名称 + 标记）');
+  assert.ok(!out.includes('dsh-roster:plan=beta'), '非生效方案 beta 不进生成物');
   assert.strictEqual(out.split('- id: preset-').length - 1, 1, '只生成一个 roster preset');
   assert.ok(out.includes('{{model}}'), 'persona 里的 {{model}} 必须原样保留');
   assert.ok(out.includes(' (writes files)'), 'writes: true 的角色行要追加 (writes files)');
   assert.ok(!out.includes('@@'), '不许残留占位符');
   const betaDefault = renderTemplate('@@PRESETS@@\n', { ...two, default: 'beta' }, skeletons);
-  assert.ok(betaDefault.includes('- id: preset-beta'), '切 default 到 beta → 渲染 beta');
-  assert.ok(!betaDefault.includes('preset-alpha'), '旧生效方案不再渲染');
+  assert.ok(betaDefault.includes('name: 模式乙') && betaDefault.includes('# dsh-roster:plan=beta'), '切 default 到 beta → 渲染 beta 的内容');
+  assert.ok(!betaDefault.includes('模式甲'), '旧生效方案的内容不再渲染');
 
   // childPreset 空 / 缺省 → 槽里没有 agentPreset 行（子级继承父 preset），占位行整行删除
   const one = { default: 'a', rosters: [{ id: 'a', name: 'A', order: 1, roles: [role('coder')] }] };
@@ -312,16 +341,38 @@ group('(c) renderTemplate：只渲染生效方案、{{model}} 保留、writes �
     ],
   };
   const mixedOut = renderTemplate('@@PRESETS@@\n', mixed, skeletons);
-  assert.ok(mixedOut.includes('- id: preset-alpha'), '生效方案 alpha 渲染');
-  assert.ok(!mixedOut.includes('preset-beta'), '非生效方案 beta 不渲染');
+  assert.ok(mixedOut.includes('name: 模式甲') && mixedOut.includes('# dsh-roster:plan=alpha'), '生效方案 alpha 渲染');
+  assert.ok(!mixedOut.includes('dsh-roster:plan=beta'), '非生效方案 beta 不渲染');
   assert.ok(mixedOut.includes('plan-mode'), '生效方案 planMode:true → 含 plan mode 组');
   assert.ok(mixedOut.includes('Rules:') && mixedOut.includes('1. 只分给独立推理或写边界'), 'leadRules 渲染成编号 Rules: 块');
   assert.ok(!/\n\n\n/.test(mixedOut), '块渲染与整块删除都不留连续空行');
   const betaMixedOut = renderTemplate('@@PRESETS@@\n', { ...mixed, default: 'beta' }, skeletons);
-  assert.ok(betaMixedOut.includes('- id: preset-beta'), '切 default 到 beta → 渲染 beta');
-  assert.ok(!betaMixedOut.includes('preset-alpha'), '切到 beta 后 alpha 不再渲染');
+  assert.ok(betaMixedOut.includes('name: 模式乙') && betaMixedOut.includes('# dsh-roster:plan=beta'), '切 default 到 beta → 渲染 beta');
+  assert.ok(!betaMixedOut.includes('模式甲'), '切到 beta 后 alpha 的内容不再渲染');
   assert.ok(!betaMixedOut.includes('plan-mode'), 'beta 未开 planMode → 无 plan mode 组');
   assert.ok(!betaMixedOut.includes('Rules:'), 'beta 无 leadRules → 无 Rules 块');
+
+  // presetId 固定：preset id 不随生效方案变化，方案 id 只进 dsh-roster:plan= 标记
+  const plans = {
+    presetId: 'roster',
+    default: 'b',
+    rosters: [
+      { id: 'a', name: '模式甲', order: 1, roles: [role('coder')] },
+      { id: 'b', name: '模式乙', order: 2, roles: [role('reviewer')] },
+    ],
+  };
+  const mainWithDefault = 'default: @@DEFAULT@@\n@@PRESETS@@\n';
+  const plansOut = renderTemplate(mainWithDefault, plans, skeletons);
+  assert.ok(plansOut.includes('- id: preset-roster'), 'preset id 用固定的 presetId，不是方案 id');
+  assert.ok(plansOut.includes('      id: roster\n'), 'preset config.id 也是 presetId');
+  assert.ok(plansOut.includes('name: 模式乙'), 'preset name 来自生效方案 b');
+  assert.ok(plansOut.includes('default: roster'), 'registry default 指向固定的会话模式 id');
+  assert.ok(plansOut.includes('# dsh-roster:plan=b'), '标记 dsh-roster:plan= 带当前方案 id');
+  const plansOutA = renderTemplate(mainWithDefault, { ...plans, default: 'a' }, skeletons);
+  assert.ok(plansOutA.includes('- id: preset-roster'), '切到方案 a 后 preset id 仍是 roster');
+  assert.ok(plansOutA.includes('name: 模式甲'), '切到方案 a 后 name 换成方案 a 的');
+  assert.ok(plansOutA.includes('# dsh-roster:plan=a'), '标记跟着生效方案变成 a');
+  assert.ok(!plansOutA.includes('preset-a') && !plansOutA.includes('preset-b'), '方案 id 不生成 preset id');
 });
 
 // (d) checkSync 一致 / 漂移 + CLI：gen 原子写、--help 三子命令、--check 两方向、init 跳过/覆盖、emit-template 拒绝覆盖
@@ -478,7 +529,30 @@ async function hostGroup() {
     assert.strictEqual(readState(cfg, loadedFp).applied, true, 'patch 与启动快照相同 → applied:true');
     assert.strictEqual(readState(cfg, loadedFp).appliedDefault, null, '只有指纹没有快照文本 → appliedDefault:null');
     const loadedSnapshot = { fingerprint: loadedFp, text: generated };
-    assert.strictEqual(readState(cfg, loadedSnapshot).appliedDefault, 'roster', '启动快照里 agent-preset-registry default → appliedDefault');
+    assert.strictEqual(
+      readState(cfg, loadedSnapshot).appliedDefault,
+      'roster',
+      '快照带 dsh-roster:plan= 标记 → appliedDefault 是标记里的方案 id',
+    );
+    // 旧版生成物没有标记 → 回退到 agent-preset-registry 的 default；标记存在时优先于 default
+    const legacyText = generated.replace('    # dsh-roster:plan=roster\n', '');
+    assert.strictEqual(
+      readState(cfg, { fingerprint: loadedFp, text: legacyText }).appliedDefault,
+      'roster',
+      '旧生成物无标记 → 回退 registry default',
+    );
+    const legacyOther = legacyText.replace('    default: roster\n', '    default: other\n');
+    assert.strictEqual(
+      readState(cfg, { fingerprint: loadedFp, text: legacyOther }).appliedDefault,
+      'other',
+      '旧生成物无标记 → 用 registry 的 default 行',
+    );
+    const markedOther = generated.replace('    # dsh-roster:plan=roster\n', '    # dsh-roster:plan=other-plan\n');
+    assert.strictEqual(
+      readState(cfg, { fingerprint: loadedFp, text: markedOther }).appliedDefault,
+      'other-plan',
+      '标记优先于 registry default',
+    );
     writeFileSync(patchPath, `${generated}\n# 未应用的改动\n`);
     const afterEdit = readState(cfg, loadedFp);
     assert.strictEqual(afterEdit.applied, false, '保存了未应用的改动 → applied:false');
@@ -608,7 +682,7 @@ async function hostGroup() {
     assert.strictEqual(payload.configured, true, 'read 响应带 configured');
     assert.strictEqual(payload.dirty, false);
     assert.strictEqual(payload.applied, true, 'read 响应带 applied，与启动快照一致 → true');
-    assert.strictEqual(payload.appliedDefault, 'roster', 'read 响应带 appliedDefault（启动快照里的 default）');
+    assert.strictEqual(payload.appliedDefault, 'roster', 'read 响应带 appliedDefault（生成物标记 dsh-roster:plan= 的方案 id）');
     assert.deepStrictEqual(payload.presets, ['standard', 'roster-child'], 'read 响应 presets 来自 agentPresets.list()，过滤 broken');
     assert.strictEqual(payload.childPreset, 'roster-child', 'read 响应带 childPreset（fixture roster 顶层值）');
   } finally {
