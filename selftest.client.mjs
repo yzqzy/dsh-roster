@@ -212,7 +212,9 @@ check('保存后刷新按 id 恢复选中（找不到再退回原索引 / 0）',
 
 // 13. 交互模型：行内只有编辑选中 + 草稿状态；默认在右侧设置；列表头是全局「已应用 / 有改动待应用」
 const MODEL_KEYS = ['roster.tagApplied', 'roster.appliedHint', 'roster.pendingChanges', 'roster.pendingChangesHint',
-  'roster.tagDefault', 'roster.defaultLabel', 'roster.defaultHint', 'apply.upToDate', 'apply.unsavedHint'];
+  'roster.tagDefault', 'roster.tagRunningDefault', 'roster.runningDefaultHint',
+  'roster.tagPendingDefault', 'roster.pendingDefaultHint',
+  'roster.defaultLabel', 'roster.defaultHint', 'apply.upToDate', 'apply.unsavedHint'];
 check('新交互文案键在两个 locale 中都存在',
   MODEL_KEYS.every(key => key in zh && key in en),
   MODEL_KEYS.filter(key => !(key in zh) || !(key in en)).join(', '));
@@ -224,13 +226,19 @@ check('行内不再有 radio / appliedIds；默认在右侧设置',
   && source.includes('onClick: () => setDefault(selIndex)')
   && source.includes("t('roster.defaultLabel')")
   && source.includes("t('roster.tagDefault')"));
-check('行内「已应用」只标运行中的默认方案（appliedDefault），草稿改默认时另标「默认」',
-  source.includes('const runningDefault = saved !== null && typeof saved.appliedDefault === \'string\' ? saved.appliedDefault : null;')
+check('整份「已应用 / 有改动待应用」在列表头；行内「当前默认」只标运行中默认，草稿改默认另标「待生效」',
+  source.includes('h(\'div\', { className: S.listHead }')
+  && source.includes('saved !== null && saved.applied === true')
+  && source.includes("t('roster.appliedHint')")
+  && source.includes("t('roster.tagApplied')")
+  && source.includes("t('roster.pendingChanges')")
+  && source.includes("t('roster.tagRunningDefault')")
+  && source.includes("t('roster.tagPendingDefault')")
+  && source.includes("t('roster.pendingDefaultHint')")
+  && source.includes('const runningDefault = saved !== null && typeof saved.appliedDefault === \'string\' ? saved.appliedDefault : null;')
   && source.includes('isApplied: runningDefault !== null && entry.id === runningDefault,')
   && source.includes("t('roster.appliedHint')")
-  && source.includes('state.isDefault && !state.isApplied')
-  && source.includes("t('roster.pendingChanges')")
-  && source.includes('h(\'div\', { className: S.listHead }'));
+  && source.includes('state.isDefault && !state.isApplied'));
 check('未保存按方案逐一对比（samePlan），不再只看当前选中行',
   source.includes('function samePlan(a, b) {')
   && source.includes('const savedById = saved !== null ? new Map(')

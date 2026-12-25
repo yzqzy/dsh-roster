@@ -34,10 +34,14 @@ window.__ModuleLoader__.load({
       "roster.init": "初始化文件",
       "roster.initDone": "已写入：",
       "roster.tagApplied": "已应用",
-      "roster.appliedHint": "当前运行中的默认方案",
+      "roster.appliedHint": "当前运行的配置与磁盘一致",
       "roster.pendingChanges": "有改动待应用",
       "roster.pendingChangesHint": "当前运行的配置与磁盘不一致；应用并重启后生效",
       "roster.tagUnsaved": "未保存",
+      "roster.tagRunningDefault": "当前默认",
+      "roster.runningDefaultHint": "当前运行配置的新会话默认方案",
+      "roster.tagPendingDefault": "待生效",
+      "roster.pendingDefaultHint": "草稿中新选的默认方案，保存并应用后生效",
       "roster.tagDefault": "默认",
       "roster.defaultLabel": "新会话默认",
       "roster.defaultHint": "保存并应用后对新会话生效",
@@ -128,10 +132,14 @@ window.__ModuleLoader__.load({
       "roster.init": "Initialize files",
       "roster.initDone": "Written: ",
       "roster.tagApplied": "Applied",
-      "roster.appliedHint": "The default plan currently running",
+      "roster.appliedHint": "Running config matches disk",
       "roster.pendingChanges": "Changes pending apply",
       "roster.pendingChangesHint": "Running config differs from disk; apply and restart to activate",
       "roster.tagUnsaved": "Unsaved",
+      "roster.tagRunningDefault": "Current default",
+      "roster.runningDefaultHint": "Default plan for new sessions in the running config",
+      "roster.tagPendingDefault": "Pending",
+      "roster.pendingDefaultHint": "Newly chosen default in the draft; takes effect after save + apply",
       "roster.tagDefault": "Default",
       "roster.defaultLabel": "Default for new sessions",
       "roster.defaultHint": "Takes effect for new sessions after save + apply",
@@ -990,8 +998,8 @@ window.__ModuleLoader__.load({
       const lightIssues = loadState.stage === 'ready' && draft !== null ? lightCheck(draft) : [];
       const selIndex = draft === null ? 0 : (selected >= 0 && selected < draft.rosters.length ? selected : Math.max(0, draft.rosters.length - 1));
       const unknownOf = (value) => (value === null || value === undefined ? t('apply.unknown') : String(value));
-      // 行内状态：「已应用」只标当前运行配置的默认方案（唯一）；「默认」标草稿里新选但尚未应用的默认方案；
-      // 「未保存」按方案逐一对比草稿与已保存版本，不再只看当前选中行。整份配置待应用由列表头提示。
+      // 行内状态：「当前默认」标当前运行配置的默认方案（唯一）；「待生效」标草稿里新选但尚未应用的默认方案；
+      // 「未保存」按方案逐一对比草稿与已保存版本，不再只看当前选中行。整份配置是否已应用由列表头表达。
       const savedById = saved !== null ? new Map(saved.roster.rosters.map(savedItem => [savedItem.id, savedItem])) : new Map();
       const runningDefault = saved !== null && typeof saved.appliedDefault === 'string' ? saved.appliedDefault : null;
       const rowStateOf = (entry) => ({
@@ -1090,9 +1098,11 @@ window.__ModuleLoader__.load({
           h('div', { className: S.listCol },
             h('div', { className: S.listHead },
               h('div', { className: S.listTitle }, t('roster.listTitle')),
-              saved !== null && saved.applied === false
-                ? h('span', { className: `${S.tag} ${S.tagPending}`, title: t('roster.pendingChangesHint') }, t('roster.pendingChanges'))
-                : null),
+              saved !== null && saved.applied === true
+                ? h('span', { className: `${S.tag} ${S.tagApplied}`, title: t('roster.appliedHint') }, t('roster.tagApplied'))
+                : saved !== null && saved.applied === false
+                  ? h('span', { className: `${S.tag} ${S.tagPending}`, title: t('roster.pendingChangesHint') }, t('roster.pendingChanges'))
+                  : null),
             draft.rosters.length === 0 ? h('div', { className: S.muted }, t('roster.empty')) : null,
             draft.rosters.map((entry, index) => {
               const state = rowStateOf(entry);
@@ -1110,10 +1120,10 @@ window.__ModuleLoader__.load({
                 state.isApplied || state.isDefault || state.unsaved
                   ? h('div', { className: S.rowTags },
                       state.isApplied
-                        ? h('span', { className: `${S.tag} ${S.tagApplied}`, title: t('roster.appliedHint') }, t('roster.tagApplied'))
+                        ? h('span', { className: `${S.tag} ${S.tagApplied}`, title: t('roster.runningDefaultHint') }, t('roster.tagRunningDefault'))
                         : null,
                       state.isDefault && !state.isApplied
-                        ? h('span', { className: `${S.tag} ${S.tagDefault}` }, t('roster.tagDefault'))
+                        ? h('span', { className: `${S.tag} ${S.tagDefault}`, title: t('roster.pendingDefaultHint') }, t('roster.tagPendingDefault'))
                         : null,
                       state.unsaved ? h('span', { className: `${S.tag} ${S.tagUnsaved}` }, t('roster.tagUnsaved')) : null)
                   : null,
