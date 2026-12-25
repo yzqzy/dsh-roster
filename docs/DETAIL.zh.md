@@ -24,7 +24,7 @@ DSH Web UI 左侧栏的一个管理页面（`sidebar.panellist` 入口 + `main` 
 - **计划模式与主 agent 规则** — 「基本信息」卡片「排序」下方还有两个可选的方案级字段：「计划模式」开关（`role="switch"`，默认关——提示「开启后可用计划模式（exit_plan_mode）」）和「主 agent 规则」多行文本框（一行一条，占位提示「每行一条；留空则只用包内默认的一句纪律」；输入只存本地草稿，失焦或 Ctrl+Enter 才提交）。保存时逐条 trim 并丢弃空行（`leadRules`，默认 `[]`，仅字符串；含 `@@` 的规则会被本地预检以 `rosters[i].leadRules[j]` 拒绝），`planMode` 只以 `true` / `false` 落盘（默认 `false`）。两者都随每次保存载荷提交：`leadRules` 在 preset 人格里渲染成编号的 `Rules:` 块，`planMode` 追加 plan-mode 工具组。
 - **新建方案与目录列** — 「新建方案」会创建名为「新方案」的草稿，id 为 `plan-<n>`（保证唯一，保存前可改），order 取现有最大值 +1。角色表列为 `name | description | writes | provider | model | effort | ×`，description 是单个普通输入框；provider / model / effort 下拉只显示展示名（id 放进 option 的悬浮提示），effort 列读写 roster 字段 `reasoningEffort`。模型列留空时显示「不预设」占位：provider / model 同时留空的角色即「不预设模型」，每次调用时再选模型；provider 与 model 必须同时填写或同时留空（本地预检报错），`reasoningEffort` 可选（provider / model 为空时不能单独设置）。底部「保存 / 应用」按钮行 sticky 固定，不再被截。
 - **复制方案** — 方案行尾的「复制」按钮把该方案的角色表、主 agent 规则与计划模式深拷贝成新方案，紧接源方案插入并选中；id 由源 id 派生（`<id>-copy`，与现有方案或 preset id 冲突时追加 `-2` / `-3`…，源 id 为空时为 `plan-copy`），名称追加「副本」，order 取现有最大值 +1。新方案带 `__new` 标记（id 保存前可改），状态 pill 显示「未保存」，保存后生效。
-- **方案列表与状态 pill** — 左侧「方案列表」高亮当前方案，并根据草稿状态与 `/dsh-roster/read` 返回的 `applied`，为每项显示「已应用 / 待应用 / 未保存」。
+- **方案列表与状态 pill** — 左侧「方案列表」高亮当前方案，并根据草稿状态与 `/dsh-roster/read` 返回的 `applied`，为每项显示「已应用 / 待应用 / 未保存」。保存后的重读会按 id 保留当前选中方案（找不到再退回原索引 / 第一个），不跳回列表顶部。
 - **初始化文件** — 尚无方案文件时，空态在「从示例创建」「新建方案」之后显示第三个按钮「初始化文件」。它 POST `/dsh-roster/init`（body `{}`）；宿主把 seed 方案与模板主段写入应用目录，返回 `{ ok, written, skipped }`。成功后页面 toast「已写入：<files>」并刷新；失败时在页面内联展示错误。
 
 ## 应用流程

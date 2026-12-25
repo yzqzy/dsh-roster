@@ -732,7 +732,8 @@ window.__ModuleLoader__.load({
         toastTimerRef.current = setTimeout(() => setToast(null), TOAST_MS);
       }, []);
 
-      const refresh = React.useCallback(async () => {
+      // preferred：保存后重读时保留当前选中方案（先按 id 找，找不到再退回原索引 / 0）。
+      const refresh = React.useCallback(async (preferred = null) => {
         setLoadState({ stage: 'loading' });
         try {
           const data = await api.read();
@@ -750,7 +751,11 @@ window.__ModuleLoader__.load({
           // applied：磁盘上的 roster 是否就是服务正在跑的（整份 patch 级）；true/false/null
           setSaved({ roster, dirty: data.dirty, applied: data.applied === true || data.applied === false ? data.applied : null });
           setDraft(roster);
-          setSelected(0);
+          const keepId = typeof preferred?.id === 'string' ? preferred.id : '';
+          const keepIndex = Number.isInteger(preferred?.index) ? preferred.index : -1;
+          const byId = keepId === '' ? -1 : roster.rosters.findIndex(item => item.id === keepId);
+          const fallback = keepIndex >= 0 && keepIndex < roster.rosters.length ? keepIndex : 0;
+          setSelected(byId >= 0 ? byId : fallback);
           setLoadState({ stage: 'ready' });
         } catch (err) {
           setLoadState({ stage: 'error', message: err?.networkError === true ? t('error.network') : String(err?.message ?? err) });
@@ -961,7 +966,7 @@ window.__ModuleLoader__.load({
           const warnings = data !== null && Array.isArray(data.warnings) ? data.warnings : [];
           setSaveState({ stage: 'ok', changed, warnings });
           showToast(`${t('save.saved')} · ${changed ? t('save.changedTrue') : t('save.changedFalse')}`);
-          await refresh();
+          await refresh({ id: draft.rosters[selIndex]?.id ?? '', index: selIndex });
         } catch (err) {
           setSaveState({
             stage: 'fail',

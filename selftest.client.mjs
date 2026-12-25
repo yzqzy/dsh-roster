@@ -203,6 +203,13 @@ check('复制按钮样式存在（roster-copy-btn 中性色，不沿用危险 ho
   && source.includes('.roster-copy-btn:hover{color:var(--dsw-alias-label-primary)}')
   && source.includes("copyBtn: 'roster-copy-btn'"));
 
+// 12. 保存后保留当前选中的方案（refresh 按 id 恢复，而不是重置到第一个）
+check('保存后刷新按 id 恢复选中（找不到再退回原索引 / 0）',
+  source.includes('const refresh = React.useCallback(async (preferred = null) => {')
+  && source.includes('const byId = keepId === \'\' ? -1 : roster.rosters.findIndex(item => item.id === keepId);')
+  && source.includes('setSelected(byId >= 0 ? byId : fallback)')
+  && source.includes('await refresh({ id: draft.rosters[selIndex]?.id ?? \'\', index: selIndex });'));
+
 if (failures > 0) {
   console.error(`selftest.client: ${failures} 项失败`);
   process.exit(1);
