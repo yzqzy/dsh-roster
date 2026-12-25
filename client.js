@@ -366,7 +366,7 @@ window.__ModuleLoader__.load({
 .roster-card{border:0.5px solid var(--dsw-alias-border-l3);border-radius:10px;background:var(--dsw-alias-bg-layer-1);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
 .roster-card-title{font-weight:600;font-size:13px}
 .roster-card-flex{flex:1;min-height:0;overflow:auto}
-.roster-toolbar-bottom{position:sticky;bottom:0;flex-shrink:0;padding:12px 0 2px;background:var(--dsw-alias-bg-layer-1)}
+.roster-toolbar-bottom{flex-shrink:0;padding:12px 0;background:transparent}
 .roster-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .roster-muted{color:var(--dsw-alias-label-secondary);font-size:12px}
 .roster-field-list{margin:0;padding-left:18px;color:var(--dsw-alias-label-primary)}

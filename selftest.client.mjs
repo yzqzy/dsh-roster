@@ -132,8 +132,9 @@ check('下拉 label 只显示展示名，id 进 option title',
 check('角色表列宽加宽（provider 150 / model 200 / effort 110）',
   source.includes('width: 150') && source.includes('width: 200') && source.includes('width: 110')
   && !source.includes('width: 130') && !source.includes('width: 160') && !source.includes('width: 100'));
-check('底部按钮行 sticky 固定', source.includes('roster-toolbar-bottom')
-  && source.includes('position:sticky;bottom:0') && source.includes('background:var(--dsw-alias-bg-layer-1)'));
+check('底部应用按钮行去掉深色 sticky 背景，底部正常对齐',
+  source.includes('.roster-toolbar-bottom{flex-shrink:0;padding:12px 0;background:transparent}')
+  && !source.includes('position:sticky;bottom:0'));
 check('新方案默认键 roster.defaultName 存在且被使用',
   'roster.defaultName' in zh && 'roster.defaultName' in en && usedKeys.includes('roster.defaultName'));
 check('新建方案默认 id 为 plan-N 且名字取自词典',
