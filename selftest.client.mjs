@@ -214,7 +214,7 @@ check('应用保存后刷新按 id 恢复选中（找不到再退回原索引 / 
 
 // 13. 简化流程：选中方案 = 要应用的方案；应用 = 保存草稿 + 预检 + 确认重启；无单独保存/默认控件
 const MODEL_KEYS = ['roster.tagApplied', 'roster.appliedHint', 'roster.pendingChanges', 'roster.pendingChangesHint',
-  'roster.tagUnsaved', 'apply.upToDate'];
+  'roster.tagUnsaved', 'toolbar.save', 'toolbar.saving', 'save.saved', 'save.failed', 'apply.upToDate'];
 check('新交互文案键在两个 locale 中都存在',
   MODEL_KEYS.every(key => key in zh && key in en),
   MODEL_KEYS.filter(key => !(key in zh) || !(key in en)).join(', '));
@@ -235,15 +235,18 @@ check('应用即生效：以当前选中方案的 id 作 default 保存草稿，
   && source.includes('await api.save(applyPayload);')
   && source.includes('await refresh({ id: targetId, index: selIndex });')
   && source.includes('const gate = await api.preflight();'));
-check('无单独保存按钮与保存状态；仅「应用」按钮，已一致时禁用并提示无需应用',
-  !source.includes('doSave')
-  && !source.includes('saveState')
-  && !source.includes('toolbar.save')
+check('保存按钮保留：只保存模板（保持当前生效方案不变）；应用以选中方案为 default 保存并预检确认重启',
+  source.includes('const doSave = async () => {')
+  && source.includes('await api.save(normalizeRoster(draft));')
+  && source.includes('await refresh({ id: targetId, index: selIndex });')
+  && source.includes('await api.save(applyPayload);')
+  && source.includes("t('toolbar.save')")
+  && source.includes("t('save.saved')")
+  && source.includes("t('save.failed')")
   && source.includes("t('toolbar.apply')")
   && source.includes('const applyUpToDate = saved !== null && saved.dirty === false && saved.applied === true && !draftChanged;')
-  && source.includes('const canApply = loadState.stage === \'ready\' && saved !== null && !applyUpToDate;')
   && source.includes("t('apply.upToDate')")
-  && source.includes('disabled: !canApply || applyBusy'));
+  && source.includes('disabled: !canApply || applyBusy || saveBusy'));
 check('行内「已应用」只标当前运行配置的默认方案（appliedDefault）；列表头只在未应用时提示「有改动待应用」',
   source.includes('const runningDefault = saved !== null && typeof saved.appliedDefault === \'string\' ? saved.appliedDefault : null;')
   && source.includes('isApplied: runningDefault !== null && entry.id === runningDefault,')

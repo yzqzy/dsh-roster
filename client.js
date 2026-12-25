@@ -58,8 +58,12 @@ window.__ModuleLoader__.load({
       "roles.colModel": "model",
       "roles.colEffort": "effort",
       "roles.modelPlaceholder": "不预设",
+      "toolbar.save": "保存",
+      "toolbar.saving": "保存中…",
       "toolbar.apply": "应用",
       "toolbar.applying": "应用中…",
+      "save.saved": "已保存",
+      "save.failed": "保存失败",
       "error.network": "请求失败",
       "error.boundary": "页面出错",
       "error.reload": "重新加载",
@@ -135,8 +139,12 @@ window.__ModuleLoader__.load({
       "roles.colModel": "model",
       "roles.colEffort": "effort",
       "roles.modelPlaceholder": "Not preset",
+      "toolbar.save": "Save",
+      "toolbar.saving": "Saving…",
       "toolbar.apply": "Apply",
       "toolbar.applying": "Applying…",
+      "save.saved": "Saved",
+      "save.failed": "Save failed",
       "error.network": "Request failed",
       "error.boundary": "Something went wrong",
       "error.reload": "Reload",
@@ -684,6 +692,8 @@ window.__ModuleLoader__.load({
       const [loadState, setLoadState] = React.useState({ stage: 'loading' });
       const [saved, setSaved] = React.useState(null);
       const [draft, setDraft] = React.useState(null);
+      const [saveBusy, setSaveBusy] = React.useState(false);
+      const [saveError, setSaveError] = React.useState(null);
       const [applyState, setApplyState] = React.useState({ stage: 'idle' });
       const [deleteTarget, setDeleteTarget] = React.useState(null);
       const [selected, setSelected] = React.useState(0);
@@ -957,9 +967,29 @@ window.__ModuleLoader__.load({
       });
 
       // ---- 动作 ----
+      // 保存模板：保持当前生效方案（draft.default）不变，只写 roster.json + 重新生成 patch（不切换、不重启）。
+      const doSave = async () => {
+        if (draft === null || saveBusy || applyBusy) return;
+        setSaveBusy(true);
+        setSaveError(null);
+        setApplyState({ stage: 'idle' });
+        try {
+          await api.save(normalizeRoster(draft));
+          await refresh({ id: targetId, index: selIndex });
+          showToast(t('save.saved'));
+        } catch (err) {
+          setSaveError(err?.networkError === true ? [t('error.network')]
+            : Array.isArray(err?.errors) && err.errors.length > 0 ? err.errors
+            : [String(err?.message ?? err)]);
+        } finally {
+          setSaveBusy(false);
+        }
+      };
+
       const startApply = async () => {
         setApplyState({ stage: 'busy' });
         if (applyPayload === null) return;
+        setSaveError(null);
         try {
           // 应用即生效：先保存当前草稿（默认方案 = 当前选中的方案），再预检并确认重启。
           await api.save(applyPayload);
@@ -1017,9 +1047,15 @@ window.__ModuleLoader__.load({
             h('div', { className: S.cardTitle }, t('apply.preflightFailed')),
             h('div', { className: S.errorPanel }, applyState.errors.join('\n')))
         : null;
+      const saveErrorPanel = saveError !== null && saveError.length > 0
+        ? h('div', { className: S.panelStack },
+            h('div', { className: S.cardTitle }, t('save.failed')),
+            h('div', { className: S.errorPanel }, saveError.join('\n')))
+        : null;
 
       return h('div', { className: S.page },
         h('style', null, CSS_TEXT),
+        saveErrorPanel,
         preflightErrors,
         h('div', { className: S.main },
           h('div', { className: S.listCol },
@@ -1152,9 +1188,11 @@ window.__ModuleLoader__.load({
                   h('td', null, h(Button, { title: t('roles.delete'), onClick: () => removeRole(selIndex, roleIndex) }, '×')))))),
               h('div', null, h(Button, { onClick: () => addRole(selIndex) }, t('roles.add')))),
             h('div', { className: `${S.toolbar} ${S.toolbarBottom}` },
-              h(Button, { kind: 'primary', disabled: !canApply || applyBusy, title: canApply ? undefined : applyBlockedTitle, onClick: () => { void startApply(); } },
+              h(Button, { disabled: saveBusy || applyBusy, onClick: () => { void doSave(); } },
+                saveBusy ? t('toolbar.saving') : t('toolbar.save')),
+              h(Button, { kind: 'primary', disabled: !canApply || applyBusy || saveBusy, title: canApply ? undefined : applyBlockedTitle, onClick: () => { void startApply(); } },
                 applyBusy ? t('toolbar.applying') : t('toolbar.apply')),
-              canApply || applyBusy
+              canApply || applyBusy || saveBusy
                 ? null
                 : h('span', { className: S.muted }, applyBlockedTitle),
               lightIssues.length > 0
