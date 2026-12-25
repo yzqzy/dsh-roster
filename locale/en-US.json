@@ -11,6 +11,8 @@
   "dirty.false": "No unsaved changes",
   "roster.listTitle": "Plans",
   "roster.new": "New plan",
+  "roster.copy": "Copy",
+  "roster.copySuffix": "copy",
   "roster.delete": "Delete",
   "roster.empty": "No plans yet — click \"New plan\" to start",
   "roster.emptyTitle": "No plans yet",

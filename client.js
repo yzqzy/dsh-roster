@@ -24,6 +24,8 @@ window.__ModuleLoader__.load({
       "dirty.false": "无未保存修改",
       "roster.listTitle": "方案列表",
       "roster.new": "新建方案",
+      "roster.copy": "复制",
+      "roster.copySuffix": "副本",
       "roster.delete": "删除",
       "roster.empty": "尚无方案，点「新建方案」开始",
       "roster.emptyTitle": "还没有方案",
@@ -109,6 +111,8 @@ window.__ModuleLoader__.load({
       "dirty.false": "No unsaved changes",
       "roster.listTitle": "Plans",
       "roster.new": "New plan",
+      "roster.copy": "Copy",
+      "roster.copySuffix": "copy",
       "roster.delete": "Delete",
       "roster.empty": "No plans yet — click \"New plan\" to start",
       "roster.emptyTitle": "No plans yet",
@@ -391,6 +395,9 @@ window.__ModuleLoader__.load({
 .roster-btn-danger{color:var(--dsw-alias-state-error-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-error-primary) 40%,transparent)}
 .roster-link-btn{border:none;background:none;color:var(--dsw-alias-label-tertiary);cursor:pointer;font:inherit;font-size:11px;padding:2px 4px}
 .roster-link-btn:hover{color:var(--dsw-alias-state-error-primary)}
+.roster-row-actions{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.roster-copy-btn{border:none;background:none;color:var(--dsw-alias-label-tertiary);cursor:pointer;font:inherit;font-size:11px;padding:2px 4px}
+.roster-copy-btn:hover{color:var(--dsw-alias-label-primary)}
 .roster-main{display:flex;gap:12px;align-items:stretch;min-height:0;flex:1}
 .roster-list-col{width:260px;flex-shrink:0;display:flex;flex-direction:column;gap:6px}
 .roster-list-title{color:var(--dsw-alias-label-caption);font-size:11px;letter-spacing:0.04em;text-transform:uppercase}
@@ -463,6 +470,8 @@ window.__ModuleLoader__.load({
       btnPrimary: 'roster-btn-primary',
       btnDanger: 'roster-btn-danger',
       linkBtn: 'roster-link-btn',
+      rowActions: 'roster-row-actions',
+      copyBtn: 'roster-copy-btn',
       main: 'roster-main',
       listCol: 'roster-list-col',
       listTitle: 'roster-list-title',
@@ -841,6 +850,37 @@ window.__ModuleLoader__.load({
         setSelected(nextIndex);
       };
 
+      // 复制方案：深拷贝角色表、规则与计划模式，紧接源方案插入并选中；新 id 唯一，保存前可改。
+      const copyRoster = (index) => {
+        if (draft === null || index < 0 || index >= draft.rosters.length) return;
+        setDraft((prev) => {
+          if (prev === null || index < 0 || index >= prev.rosters.length) return prev;
+          const source = prev.rosters[index];
+          const usedIds = new Set([...prev.rosters.map(item => item.id), ...presets]);
+          const base = source.id !== '' ? source.id : 'plan';
+          let id = `${base}-copy`;
+          let seq = 2;
+          while (usedIds.has(id)) {
+            id = `${base}-copy-${seq}`;
+            seq += 1;
+          }
+          const maxOrder = prev.rosters.reduce((m, it) => (Number.isInteger(it.order) && it.order > m ? it.order : m), 0);
+          const sourceName = source.name !== '' ? source.name : t('roster.defaultName');
+          const copy = {
+            __new: true,
+            id,
+            name: `${sourceName} ${t('roster.copySuffix')}`,
+            order: maxOrder + 1,
+            leadRules: [...source.leadRules],
+            planMode: source.planMode === true,
+            roles: source.roles.map(role => ({ ...role })),
+          };
+          const rosters = [...prev.rosters.slice(0, index + 1), copy, ...prev.rosters.slice(index + 1)];
+          return { ...prev, rosters };
+        });
+        setSelected(index + 1);
+      };
+
       // 空态「从示例创建」：优先用 /read 缓存的 seed，否则 POST /dsh-roster/seed；只写草稿，不自动保存。
       const createFromSeed = async () => {
         let seed = seedState;
@@ -1021,11 +1061,17 @@ window.__ModuleLoader__.load({
                   h('div', { className: S.rowName }, entry.name !== '' ? entry.name : '—'),
                   h('div', { className: S.rowId }, entry.id !== '' ? entry.id : '—')),
                 tag === null ? null : h('span', { className: tag.cls }, tag.label),
-                h('button', {
-                  className: S.linkBtn,
-                  title: t('roster.delete'),
-                  onClick: (e) => { e.stopPropagation(); setDeleteTarget(index); },
-                }, t('roster.delete')));
+                h('div', { className: S.rowActions },
+                  h('button', {
+                    className: S.copyBtn,
+                    title: t('roster.copy'),
+                    onClick: (e) => { e.stopPropagation(); copyRoster(index); },
+                  }, t('roster.copy')),
+                  h('button', {
+                    className: S.linkBtn,
+                    title: t('roster.delete'),
+                    onClick: (e) => { e.stopPropagation(); setDeleteTarget(index); },
+                  }, t('roster.delete'))));
             }),
             h(Button, { onClick: addRoster }, t('roster.new'))),
           item === undefined

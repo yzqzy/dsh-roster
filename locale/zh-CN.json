@@ -11,6 +11,8 @@
   "dirty.false": "无未保存修改",
   "roster.listTitle": "方案列表",
   "roster.new": "新建方案",
+  "roster.copy": "复制",
+  "roster.copySuffix": "副本",
   "roster.delete": "删除",
   "roster.empty": "尚无方案，点「新建方案」开始",
   "roster.emptyTitle": "还没有方案",

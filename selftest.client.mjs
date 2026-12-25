@@ -176,6 +176,33 @@ check('childPreset 折叠下拉（read().presets 候选 + patchTopLevel 提交�
   source.includes('setChildAdvanced') && source.includes('data.presets')
   && source.includes("patchTopLevel('childPreset'"));
 
+// 11. 复制方案：左列每行有复制按钮，深拷贝角色 / 规则 / 计划模式并生成唯一 id
+const COPY_KEYS = ['roster.copy', 'roster.copySuffix'];
+check('复制方案键在两个 locale 中都存在',
+  COPY_KEYS.every(key => key in zh && key in en),
+  COPY_KEYS.filter(key => !(key in zh) || !(key in en)).join(', '));
+const unusedCopy = COPY_KEYS.filter(key => !usedKeys.includes(key));
+check('复制方案键都被 t() 使用', unusedCopy.length === 0, unusedCopy.join(', '));
+check('copyRoster 深拷贝 roles / leadRules / planMode 并生成唯一 id',
+  source.includes('const copyRoster = (index) => {')
+  && source.includes('[...source.leadRules]')
+  && source.includes('source.roles.map(role => ({ ...role }))')
+  && source.includes('planMode: source.planMode === true')
+  && source.includes("const base = source.id !== '' ? source.id : 'plan';")
+  && source.includes('...presets]')
+  && source.includes('while (usedIds.has(id))')
+  && source.includes('`${sourceName} ${t(\'roster.copySuffix\')}`'));
+check('复制按钮在方案行内（rowActions 包住 copy / delete，点击不冒泡）',
+  source.includes('className: S.rowActions')
+  && source.includes('className: S.copyBtn')
+  && source.includes("t('roster.copy')")
+  && source.includes('copyRoster(index)'));
+check('复制按钮样式存在（roster-copy-btn 中性色，不沿用危险 hover）',
+  source.includes('.roster-row-actions{display:flex;')
+  && source.includes('.roster-copy-btn{')
+  && source.includes('.roster-copy-btn:hover{color:var(--dsw-alias-label-primary)}')
+  && source.includes("copyBtn: 'roster-copy-btn'"));
+
 if (failures > 0) {
   console.error(`selftest.client: ${failures} 项失败`);
   process.exit(1);
