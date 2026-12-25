@@ -282,11 +282,6 @@ function renderPreset(roster, presetSkeleton, slotSkeleton, childPreset) {
   return `${out}\n`;
 }
 
-/** 渲染单个方案的 preset 块；Host 侧按方案判断是否已载入当前运行配置时复用，保证与生成产物同源。 */
-export function renderPresetBlock(plan, childPreset, skeletons) {
-  return renderPreset(plan, skeletons.preset, skeletons.slot, childPreset);
-}
-
 /**
  * 用 roster 渲染主段文本，返回生成的 patch 文本。
  * mainText 可用 @@DEFAULT@@（= roster.default）和 @@PRESETS@@（= 各 roster 的 preset 块顺次拼接）；

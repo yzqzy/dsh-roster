@@ -169,7 +169,7 @@ The host side (`index.js`) registers seven exact POST routes on the host webServ
 
 | Route | Request | Success (200) | Failure |
 | --- | --- | --- | --- |
-| `/dsh-roster/read` | — | `{ ok, configured, roster, dirty, applied, appliedIds, childPreset, seed, presets }` | — |
+| `/dsh-roster/read` | — | `{ ok, configured, roster, dirty, applied, childPreset, seed, presets }` | — |
 | `/dsh-roster/save` | `application/json` body `{ "roster": … }`, up to 64 KiB | `{ ok: true, changed, warnings }` | `400` validation `{ ok:false, errors, warnings }`; `400` / `413` bad / oversized body; `415` content-type not JSON |
 | `/dsh-roster/init` | `application/json` body `{ "dir": …, "force": … }` — both optional | `{ ok: true, written, skipped }` — writes `roster.json` (built-in sample + `childPreset: ""`), `cordis.template.yml` and `child.yml` into `dir` (default: the directory of `patchPath`); existing files are skipped unless `force` | `400 { ok:false, error }` when unconfigured and no `dir` |
 | `/dsh-roster/preflight` | — | `{ ok, dirty, errors, sessions, subagents, hasRestartCommand }` | — |
@@ -177,7 +177,7 @@ The host side (`index.js`) registers seven exact POST routes on the host webServ
 | `/dsh-roster/seed` | — | `{ ok: true, seed }` — the built-in sample plan | — |
 | `/dsh-roster/consume-applied` | — | `{ ok: true, appliedAt }` — reads and deletes the marker | — |
 
-Across all routes: non-owner → `403`; non-POST → `405`; a thrown handler error → `500 { ok:false, error }`. When unconfigured, `read` answers `configured: false` with `roster` / `dirty` / `applied` / `appliedIds` = `null` and `childPreset` = `''`. `presets` lists the available child preset ids. `applied` is whole-patch: the current disk patch matches the one loaded at Host startup byte for byte. `appliedIds` is per plan: the ids whose preset block in the disk roster appears verbatim in the startup snapshot; `null` when it cannot be determined. `sessions` / `subagents` are always `null` for now (no countable service can be injected safely); the page shows "unknown".
+Across all routes: non-owner → `403`; non-POST → `405`; a thrown handler error → `500 { ok:false, error }`. When unconfigured, `read` answers `configured: false` with `roster` / `dirty` / `applied` = `null` and `childPreset` = `''`. `presets` lists the available child preset ids. `applied` is whole-patch: the current disk patch matches the one loaded at Host startup byte for byte, and the plan-list header uses it for the global status **Applied / Changes pending apply**. `sessions` / `subagents` are always `null` for now (no countable service can be injected safely); the page shows "unknown".
 
 ## First run
 
@@ -189,10 +189,10 @@ On a standalone install without a `roster.json` the console starts empty with **
 
 The page registers in the left sidebar as a standalone, session-independent view.
 
-- **Left column:** the plan list with per-plan **Applied / Pending / Unsaved** pills and the current plan highlighted: Applied = this plan's definition is in the config the Host has loaded, Pending = not loaded yet or changed since, Unsaved = draft only; when the whole patch differs from disk, the list header also shows **Changes pending apply**. Add, duplicate and remove plans. **Copy** deep-copies the roles, rules and plan mode into a new plan right below the source, with a "copy" name and a unique id that stays editable any time.
-- **Right:** **Basics** (`id`, `name`, `order`, **Plan mode**, **Lead rules**), **Sub-agent mode** (default **Same as the main agent**), and the role table — `name`, `description`, `writes`, `provider`, `model`, `effort`. Provider / model / effort are optional dropdowns fed by the models configured in the running DSH; efforts follow the selected model.
+- **Left column:** the plan list; clicking a row switches the right-hand editor (single selected row). Rows only show draft state — **Default** (the new-session default plan, switched on the right) and **Unsaved** (this plan's draft differs from the saved version; checked per plan, not only for the selected row). The list header is the whole-config status: **Applied** (running config matches disk) or **Changes pending apply** (saved but not applied). Add, duplicate and remove plans. **Copy** deep-copies the roles, rules and plan mode into a new plan right below the source, with a "copy" name and a unique id that stays editable any time.
+- **Right:** **Basics** (`id`, `name`, `order`, **Default for new sessions**, **Plan mode**, **Lead rules**), **Sub-agent mode** (default **Same as the main agent**), and the role table — `name`, `description`, `writes`, `provider`, `model`, `effort`. Provider / model / effort are optional dropdowns fed by the models configured in the running DSH; efforts follow the selected model.
 - **Empty state:** **Create from sample**, **New plan**, **Initialize files**.
-- **Save / Apply:** at the bottom of the right panel. **Save** validates, writes `roster.json`, runs `gen`; a validation error is shown in place and nothing is written. **Apply** is enabled only when the generated patch is in sync. It preflights patch consistency and `restartCommand`, then shows **one** confirmation dialog with what changed and what will be interrupted. Confirming runs `restartCommand` detached from the server's process group; the page waits for the server to come back and reloads.
+- **Save / Apply:** at the bottom of the right panel. **Save** validates, writes `roster.json`, runs `gen`; a validation error is shown in place and nothing is written. **Apply** is enabled only when the generated patch is in sync and not yet matching the running config (disabled with an "already matches" hint otherwise). It preflights patch consistency and `restartCommand`, then shows **one** confirmation dialog with what changed and what will be interrupted. Confirming runs `restartCommand` detached from the server's process group; the page waits for the server to come back and reloads.
 
 Restart is a user action. The plugin registers no agent tool, so an agent can never trigger it.
 

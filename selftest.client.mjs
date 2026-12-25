@@ -210,25 +210,39 @@ check('保存后刷新按 id 恢复选中（找不到再退回原索引 / 0）',
   && source.includes('setSelected(byId >= 0 ? byId : fallback)')
   && source.includes('await refresh({ id: draft.rosters[selIndex]?.id ?? \'\', index: selIndex });'));
 
-// 13. 已应用按方案判定：appliedIds（运行配置里是否已有该方案的 preset 块）；旧宿主回退整份 applied
-const PENDING_KEYS = ['roster.pendingChanges', 'roster.pendingChangesHint'];
-check('整份待应用提示键在两个 locale 中都存在',
-  PENDING_KEYS.every(key => key in zh && key in en),
-  PENDING_KEYS.filter(key => !(key in zh) || !(key in en)).join(', '));
-const unusedPending = PENDING_KEYS.filter(key => !usedKeys.includes(key));
-check('整份待应用提示键都被 t() 使用', unusedPending.length === 0, unusedPending.join(', '));
-check('按方案判定已应用（appliedIds）+ 旧宿主回退整份 applied',
-  source.includes('appliedIds: Array.isArray(data.appliedIds) ? data.appliedIds.filter(id => typeof id === \'string\') : null')
-  && source.includes('const appliedIdSet = saved !== null && Array.isArray(saved.appliedIds) ? new Set(saved.appliedIds) : null;')
-  && source.includes('if (appliedIdSet !== null) {')
-  && source.includes('return appliedIdSet.has(entry.id)')
-  && source.includes('if (saved !== null && saved.applied === false) return { cls: `${S.tag} ${S.tagPending}`'));
-check('整份配置未应用时列表头显示「有改动待应用」提示',
-  source.includes('h(\'div\', { className: S.listHead }')
-  && source.includes('saved !== null && saved.applied === false')
-  && source.includes("t('roster.pendingChanges')")
-  && source.includes("t('roster.pendingChangesHint')")
-  && source.includes('.roster-list-head{display:flex;'));
+// 13. 交互模型：行内只有编辑选中 + 草稿状态；默认在右侧设置；列表头是全局「已应用 / 有改动待应用」
+const MODEL_KEYS = ['roster.tagApplied', 'roster.appliedHint', 'roster.pendingChanges', 'roster.pendingChangesHint',
+  'roster.tagDefault', 'roster.defaultLabel', 'roster.defaultHint', 'apply.upToDate'];
+check('新交互文案键在两个 locale 中都存在',
+  MODEL_KEYS.every(key => key in zh && key in en),
+  MODEL_KEYS.filter(key => !(key in zh) || !(key in en)).join(', '));
+const unusedModel = MODEL_KEYS.filter(key => !usedKeys.includes(key));
+check('新交互文案键都被 t() 使用', unusedModel.length === 0, unusedModel.join(', '));
+check('行内不再有 radio / appliedIds；默认在右侧设置，列表头是全局应用状态',
+  !source.includes('roster-radio')
+  && !source.includes('appliedIds')
+  && source.includes('onClick: () => setDefault(selIndex)')
+  && source.includes("t('roster.defaultLabel')")
+  && source.includes("t('roster.tagDefault')")
+  && source.includes('h(\'div\', { className: S.listHead }')
+  && source.includes("t('roster.appliedHint')")
+  && source.includes("t('roster.pendingChanges')"));
+check('未保存按方案逐一对比（samePlan），不再只看当前选中行',
+  source.includes('function samePlan(a, b) {')
+  && source.includes('const savedById = saved !== null ? new Map(')
+  && source.includes('const rowStateOf = (entry) => ({')
+  && source.includes('!samePlan(entry, savedById.get(entry.id))')
+  && !source.includes('draftDirty && index === selIndex'));
+check('已应用时禁用「应用」按钮并说明无需应用',
+  source.includes('const alreadyApplied = saved !== null && saved.applied === true;')
+  && source.includes('&& !alreadyApplied;')
+  && source.includes("t('apply.upToDate')")
+  && source.includes('disabled: !canApply || applyBusy'));
+check('删除方案后选中项跟着收敛',
+  source.includes('const nextSelected = index < current ? current - 1')
+  && source.includes('setSelected(nextSelected)'));
+check('旧的按行「待应用」键已移除',
+  !('roster.tagPending' in zh) && !('roster.tagPending' in en));
 
 // 14. 方案 id 随时可改：id 输入不再锁定，改名时同步 default / childPreset 引用
 check('方案 id 输入可随时修改（不再锁定 / 不再有 __new 标记）',

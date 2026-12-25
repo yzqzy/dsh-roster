@@ -34,10 +34,13 @@ window.__ModuleLoader__.load({
       "roster.init": "初始化文件",
       "roster.initDone": "已写入：",
       "roster.tagApplied": "已应用",
-      "roster.tagPending": "待应用",
+      "roster.appliedHint": "当前运行的配置与磁盘一致",
       "roster.pendingChanges": "有改动待应用",
       "roster.pendingChangesHint": "当前运行的配置与磁盘不一致；应用并重启后生效",
       "roster.tagUnsaved": "未保存",
+      "roster.tagDefault": "默认",
+      "roster.defaultLabel": "新会话默认",
+      "roster.defaultHint": "保存并应用后对新会话生效",
       "roster.setDefault": "设为默认",
       "roster.metaTitle": "基本信息",
       "roster.id": "id",
@@ -77,6 +80,7 @@ window.__ModuleLoader__.load({
       "error.reload": "重新加载",
       "catalog.fallback": "模型目录不可用，provider / model / effort 以文本输入",
       "apply.gateHint": "先保存，生成物一致后才能应用",
+      "apply.upToDate": "已与运行配置一致，无需应用",
       "apply.confirmTitle": "确认重启",
       "apply.summary": "本次写入内容",
       "apply.rosterCount": "方案数",
@@ -123,10 +127,13 @@ window.__ModuleLoader__.load({
       "roster.init": "Initialize files",
       "roster.initDone": "Written: ",
       "roster.tagApplied": "Applied",
-      "roster.tagPending": "Pending",
+      "roster.appliedHint": "Running config matches disk",
       "roster.pendingChanges": "Changes pending apply",
       "roster.pendingChangesHint": "Running config differs from disk; apply and restart to activate",
       "roster.tagUnsaved": "Unsaved",
+      "roster.tagDefault": "Default",
+      "roster.defaultLabel": "Default for new sessions",
+      "roster.defaultHint": "Takes effect for new sessions after save + apply",
       "roster.setDefault": "Set as default",
       "roster.metaTitle": "Basics",
       "roster.id": "id",
@@ -166,6 +173,7 @@ window.__ModuleLoader__.load({
       "error.reload": "Reload",
       "catalog.fallback": "Model catalog unavailable — provider / model / effort fall back to text inputs",
       "apply.gateHint": "Save first; apply needs the generated patch in sync",
+      "apply.upToDate": "Already matches the running config; nothing to apply",
       "apply.confirmTitle": "Confirm restart",
       "apply.summary": "What will be written",
       "apply.rosterCount": "plans",
@@ -249,6 +257,11 @@ window.__ModuleLoader__.load({
 
     function sameRoster(a, b) {
       return JSON.stringify(normalizeRoster(a)) === JSON.stringify(normalizeRoster(b));
+    }
+
+    // 单个方案是否与已保存版本一致（与 sameRoster 同样先规范化，避免尾部空行等误判）。
+    function samePlan(a, b) {
+      return sameRoster({ default: '', childPreset: '', rosters: [a] }, { default: '', childPreset: '', rosters: [b] });
     }
 
     function newRole() {
@@ -406,15 +419,13 @@ window.__ModuleLoader__.load({
 .roster-list-col{width:260px;flex-shrink:0;display:flex;flex-direction:column;gap:6px}
 .roster-list-title{color:var(--dsw-alias-label-caption);font-size:11px;letter-spacing:0.04em;text-transform:uppercase}
 .roster-list-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.roster-list-hint{color:var(--dsw-alias-state-warn-primary);font-size:10px;white-space:nowrap}
 .roster-row{display:flex;align-items:center;gap:8px;padding:6px 8px;border:0.5px solid var(--dsw-alias-border-l2);border-radius:8px;cursor:pointer}
 .roster-row:hover{background:var(--dsw-alias-interactive-bg-hover)}
 .roster-row-active{border-color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-bg-layer-2)}
 .roster-row-text{flex:1;min-width:0}
 .roster-row-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .roster-row-id{color:var(--dsw-alias-label-tertiary);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.roster-radio{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--dsw-alias-label-tertiary);flex-shrink:0;padding:0;background:transparent;cursor:pointer}
-.roster-radio-checked{border-color:var(--dsw-alias-state-business-primary);background:var(--dsw-alias-state-business-primary);box-shadow:inset 0 0 0 2.5px var(--dsw-alias-bg-layer-1)}
+.roster-row-tags{display:flex;align-items:center;gap:4px;flex-shrink:0}
 .roster-detail-col{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px}
 .roster-meta-row{display:flex;gap:12px;flex-wrap:wrap}
 .roster-field{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -437,6 +448,7 @@ window.__ModuleLoader__.load({
 .roster-tag-applied{color:var(--dsw-alias-state-success-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 35%,transparent)}
 .roster-tag-pending{color:var(--dsw-alias-state-warn-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 35%,transparent)}
 .roster-tag-unsaved{color:var(--dsw-alias-label-tertiary)}
+.roster-tag-default{color:var(--dsw-alias-state-business-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 35%,transparent)}
 .roster-notice-warn{color:var(--dsw-alias-state-warn-primary);font-size:12px}
 .roster-panel-stack{display:flex;flex-direction:column;gap:8px}
 .roster-error-panel{border:0.5px solid color-mix(in srgb,var(--dsw-alias-state-error-primary) 30%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 8%,transparent);color:var(--dsw-alias-state-error-primary);border-radius:8px;padding:8px 10px;font-size:12px;white-space:pre-wrap}
@@ -482,14 +494,12 @@ window.__ModuleLoader__.load({
       listCol: 'roster-list-col',
       listTitle: 'roster-list-title',
       listHead: 'roster-list-head',
-      listHint: 'roster-list-hint',
       row: 'roster-row',
       rowActive: 'roster-row-active',
       rowText: 'roster-row-text',
       rowName: 'roster-row-name',
       rowId: 'roster-row-id',
-      radio: 'roster-radio',
-      radioChecked: 'roster-radio-checked',
+      rowTags: 'roster-row-tags',
       detailCol: 'roster-detail-col',
       metaRow: 'roster-meta-row',
       field: 'roster-field',
@@ -504,6 +514,7 @@ window.__ModuleLoader__.load({
       tagApplied: 'roster-tag-applied',
       tagPending: 'roster-tag-pending',
       tagUnsaved: 'roster-tag-unsaved',
+      tagDefault: 'roster-tag-default',
       noticeWarn: 'roster-notice-warn',
       panelStack: 'roster-panel-stack',
       errorPanel: 'roster-error-panel',
@@ -756,12 +767,11 @@ window.__ModuleLoader__.load({
           setPresets(Array.isArray(data.presets) ? data.presets.filter(id => typeof id === 'string') : []);
           const roster = normalizeRoster(data.roster !== null && typeof data.roster === 'object' ? data.roster : {});
           setSeedState(data.seed !== null && typeof data.seed === 'object' && !Array.isArray(data.seed) ? normalizeRoster(data.seed) : null);
-          // applied：整份 patch 是否与服务正在跑的一致（给列表总提示）；appliedIds：按方案判断是否已在运行配置里
+          // applied：整份 patch 是否与服务正在跑的一致（列表头全局状态：已应用 / 有改动待应用）
           setSaved({
             roster,
             dirty: data.dirty,
             applied: data.applied === true || data.applied === false ? data.applied : null,
-            appliedIds: Array.isArray(data.appliedIds) ? data.appliedIds.filter(id => typeof id === 'string') : null,
           });
           setDraft(roster);
           const keepId = typeof preferred?.id === 'string' ? preferred.id : '';
@@ -947,40 +957,42 @@ window.__ModuleLoader__.load({
         }
       };
 
-      const removeRoster = (index) => setDraft((prev) => {
-        if (prev === null || index < 0 || index >= prev.rosters.length) return prev;
-        const removed = prev.rosters[index];
-        const rosters = prev.rosters.filter((_, i) => i !== index);
-        const fallback = rosters.length > 0 ? rosters[0].id : '';
-        const next = { ...prev, rosters };
-        if (removed.id !== '' && prev.default === removed.id) next.default = fallback;
-        return next;
-      });
+      const removeRoster = (index) => {
+        if (draft === null || index < 0 || index >= draft.rosters.length) return;
+        const current = selected >= 0 && selected < draft.rosters.length ? selected : Math.max(0, draft.rosters.length - 1);
+        const nextLen = draft.rosters.length - 1;
+        const nextSelected = index < current ? current - 1
+          : (index === current ? Math.max(0, Math.min(current, nextLen - 1)) : current);
+        setSelected(nextSelected);
+        setDraft((prev) => {
+          if (prev === null || index < 0 || index >= prev.rosters.length) return prev;
+          const removed = prev.rosters[index];
+          const rosters = prev.rosters.filter((_, i) => i !== index);
+          const fallback = rosters.length > 0 ? rosters[0].id : '';
+          const next = { ...prev, rosters };
+          if (removed.id !== '' && prev.default === removed.id) next.default = fallback;
+          return next;
+        });
+      };
 
       // ---- 派生状态 ----
       const draftDirty = loadState.stage === 'ready' && saved !== null && !sameRoster(draft, saved.roster);
-      const canApply = loadState.stage === 'ready' && saved !== null && saved.dirty === false && !draftDirty;
+      const alreadyApplied = saved !== null && saved.applied === true;
+      const canApply = loadState.stage === 'ready' && saved !== null && saved.dirty === false && !draftDirty && !alreadyApplied;
+      const applyBlockedTitle = alreadyApplied && saved !== null && saved.dirty === false && !draftDirty
+        ? t('apply.upToDate') : t('apply.gateHint');
       const applyBusy = applyState.stage === 'busy' || applyState.stage === 'confirm' || applyState.stage === 'restarting' || applyState.stage === 'timeout';
       const saving = saveState.stage === 'busy';
       const lightIssues = loadState.stage === 'ready' && draft !== null ? lightCheck(draft) : [];
       const selIndex = draft === null ? 0 : (selected >= 0 && selected < draft.rosters.length ? selected : Math.max(0, draft.rosters.length - 1));
       const unknownOf = (value) => (value === null || value === undefined ? t('apply.unknown') : String(value));
-      // 列表状态标签：appliedIds 按方案判断该方案是否已在当前运行配置里（与磁盘一致）；
-      // 旧宿主没有 appliedIds 时退回整份 patch 级 applied；草稿独有或正在编辑且未保存的行显示「未保存」。
-      const savedIds = saved !== null ? new Set(saved.roster.rosters.map(savedItem => savedItem.id)) : new Set();
-      const appliedIdSet = saved !== null && Array.isArray(saved.appliedIds) ? new Set(saved.appliedIds) : null;
-      const tagOf = (index, entry) => {
-        if (draftDirty && index === selIndex) return { cls: `${S.tag} ${S.tagUnsaved}`, label: t('roster.tagUnsaved') };
-        if (entry.id === '' || !savedIds.has(entry.id)) return { cls: `${S.tag} ${S.tagUnsaved}`, label: t('roster.tagUnsaved') };
-        if (appliedIdSet !== null) {
-          return appliedIdSet.has(entry.id)
-            ? { cls: `${S.tag} ${S.tagApplied}`, label: t('roster.tagApplied') }
-            : { cls: `${S.tag} ${S.tagPending}`, label: t('roster.tagPending') };
-        }
-        if (saved !== null && saved.applied === true) return { cls: `${S.tag} ${S.tagApplied}`, label: t('roster.tagApplied') };
-        if (saved !== null && saved.applied === false) return { cls: `${S.tag} ${S.tagPending}`, label: t('roster.tagPending') };
-        return null;
-      };
+      // 行内只标草稿状态（「默认」「未保存」），是否已应用由列表头的全局状态表达；
+      // 未保存按方案逐一对比草稿与已保存版本，不再只看当前选中行。
+      const savedById = saved !== null ? new Map(saved.roster.rosters.map(savedItem => [savedItem.id, savedItem])) : new Map();
+      const rowStateOf = (entry) => ({
+        isDefault: entry.id !== '' && draft !== null && draft.default === entry.id,
+        unsaved: saved === null || !savedById.has(entry.id) || !samePlan(entry, savedById.get(entry.id)),
+      });
 
       // ---- 动作 ----
       const doSave = async () => {
@@ -1072,12 +1084,14 @@ window.__ModuleLoader__.load({
           h('div', { className: S.listCol },
             h('div', { className: S.listHead },
               h('div', { className: S.listTitle }, t('roster.listTitle')),
-              saved !== null && saved.applied === false
-                ? h('span', { className: S.listHint, title: t('roster.pendingChangesHint') }, t('roster.pendingChanges'))
-                : null),
+              saved !== null && saved.applied === true
+                ? h('span', { className: `${S.tag} ${S.tagApplied}`, title: t('roster.appliedHint') }, t('roster.tagApplied'))
+                : saved !== null && saved.applied === false
+                  ? h('span', { className: `${S.tag} ${S.tagPending}`, title: t('roster.pendingChangesHint') }, t('roster.pendingChanges'))
+                  : null),
             draft.rosters.length === 0 ? h('div', { className: S.muted }, t('roster.empty')) : null,
             draft.rosters.map((entry, index) => {
-              const tag = tagOf(index, entry);
+              const state = rowStateOf(entry);
               return h('div', {
                 key: index,
                 className: index === selIndex ? `${S.row} ${S.rowActive}` : S.row,
@@ -1086,16 +1100,14 @@ window.__ModuleLoader__.load({
                 tabIndex: 0,
                 onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') setSelected(index); },
               },
-                h('button', {
-                  className: entry.id !== '' && draft.default === entry.id ? `${S.radio} ${S.radioChecked}` : S.radio,
-                  title: t('roster.setDefault'),
-                  'aria-label': t('roster.setDefault'),
-                  onClick: (e) => { e.stopPropagation(); setDefault(index); },
-                }),
                 h('div', { className: S.rowText },
                   h('div', { className: S.rowName }, entry.name !== '' ? entry.name : '—'),
                   h('div', { className: S.rowId }, entry.id !== '' ? entry.id : '—')),
-                tag === null ? null : h('span', { className: tag.cls }, tag.label),
+                state.isDefault || state.unsaved
+                  ? h('div', { className: S.rowTags },
+                      state.isDefault ? h('span', { className: `${S.tag} ${S.tagDefault}` }, t('roster.tagDefault')) : null,
+                      state.unsaved ? h('span', { className: `${S.tag} ${S.tagUnsaved}` }, t('roster.tagUnsaved')) : null)
+                  : null,
                 h('div', { className: S.rowActions },
                   h('button', {
                     className: S.copyBtn,
@@ -1137,6 +1149,13 @@ window.__ModuleLoader__.load({
                 h('div', { className: S.field },
                   h('label', { className: S.fieldLabel }, t('roster.order')),
                   h(NumberInput, { value: item.order, onChange: n => patchRoster(selIndex, { order: n }), ariaLabel: t('roster.order') }))),
+              h('div', { className: S.field },
+                h('label', { className: S.fieldLabel }, t('roster.defaultLabel')),
+                h('div', { className: S.childRow },
+                  draft.default === item.id && item.id !== ''
+                    ? h('span', { className: `${S.tag} ${S.tagDefault}` }, t('roster.tagDefault'))
+                    : h(Button, { disabled: item.id === '', onClick: () => setDefault(selIndex) }, t('roster.setDefault')),
+                  h('span', { className: S.muted }, t('roster.defaultHint')))),
               h('div', { className: S.field },
                 h('label', { className: S.fieldLabel }, t('roster.planMode')),
                 h('div', { className: S.childRow },
@@ -1201,7 +1220,7 @@ window.__ModuleLoader__.load({
             h('div', { className: `${S.toolbar} ${S.toolbarBottom}` },
               h(Button, { kind: 'primary', disabled: saving, onClick: () => { void doSave(); } },
                 saving ? t('toolbar.saving') : t('toolbar.save')),
-              h(Button, { disabled: !canApply || applyBusy, title: canApply ? undefined : t('apply.gateHint'), onClick: () => { void startApply(); } },
+              h(Button, { disabled: !canApply || applyBusy, title: canApply ? undefined : applyBlockedTitle, onClick: () => { void startApply(); } },
                 applyBusy ? t('toolbar.applying') : t('toolbar.apply')),
               lightIssues.length > 0
                 ? h('span', { className: S.noticeWarn, title: lightIssues.join('\n') }, `${t('light.precheck')}: ${lightIssues.length}`)

@@ -11,7 +11,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
-import { checkSync, generate, initFiles, loadSkeletons, renderPresetBlock, validate } from './gen.mjs';
+import { checkSync, generate, initFiles, validate } from './gen.mjs';
 import { seedRoster } from './seed.mjs';
 
 /** Cordis function-plugin 名。 */
@@ -113,67 +113,34 @@ function computeDirty(cfg) {
   }
 }
 
-/** patch 文本的 sha256 指纹；读不出 → null。 */
-function fingerprintOfText(text) {
+/**
+ * 服务启动时加载的 patch 指纹：apply() 在 Host 启动阶段跑，那一刻读到的 patch 文本就是
+ * 服务真正加载的配置。之后 readState 拿当前 patch 比：相同 = 磁盘上的东西已经生效。
+ * 保存只改磁盘，重启后才生效，所以「已保存」≠「已应用」——页面列表头的全局状态据此判定。
+ */
+function fingerprintOf(cfg) {
+  const text = isConfigured(cfg) ? readTextOrNull(cfg.patchPath) : null;
   return text === null ? null : createHash('sha256').update(text).digest('hex');
 }
 
 /**
- * 服务启动时加载的 patch 快照：apply() 在 Host 启动阶段跑，那一刻读到的 patch 文本就是
- * 服务真正加载的配置。指纹用于整份配置是否已应用；文本用于按方案判断是否已加载。
- */
-function snapshotOf(cfg) {
-  const text = isConfigured(cfg) ? readTextOrNull(cfg.patchPath) : null;
-  return text === null ? null : { fingerprint: fingerprintOfText(text), text };
-}
-
-/**
- * 按方案判断已应用：该方案当前渲染出的 preset 块是否原样出现在启动快照的 patch 里。
- * 新增 / 改动过的方案不会命中；roster 读不出、渲染失败或没有启动快照文本时返回 null（交给 client 退回整份 applied）。
- */
-function appliedPlanIdsOf(roster, loadedText) {
-  if (roster === null || loadedText === null) return null;
-  try {
-    const skeletons = loadSkeletons();
-    const plans = Array.isArray(roster.rosters) ? roster.rosters : [];
-    const ids = [];
-    for (const plan of plans) {
-      if (plan === null || typeof plan !== 'object' || typeof plan.id !== 'string') continue;
-      if (loadedText.includes(renderPresetBlock(plan, roster.childPreset, skeletons))) ids.push(plan.id);
-    }
-    return ids;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * 读当前状态：未配置 → configured:false 且 roster / dirty / applied / appliedIds 均为 null、childPreset:''。
+ * 读当前状态：未配置 → configured:false 且 roster / dirty / applied 均为 null、childPreset:''。
  * roster.json 读不了 → roster:null、dirty:true。childPreset 取自解析出的 roster（字符串原样，
  * 缺失 / 非字符串 / roster 为 null 时为 ''）。
  * applied = 当前 patch 与服务启动时加载的那份逐字节相同；保存了未应用的改动后为 false。
- * appliedIds = 磁盘 roster 里每个方案单独判断：其 preset 块是否已在启动快照里（已应用）；无法判断时为 null。
  */
-export function readState(cfg, loaded = null) {
-  if (!isConfigured(cfg)) {
-    return { configured: false, roster: null, childPreset: '', dirty: null, applied: null, appliedIds: null };
-  }
+export function readState(cfg, loadedFingerprint = null) {
+  if (!isConfigured(cfg)) return { configured: false, roster: null, childPreset: '', dirty: null, applied: null };
   let roster = null;
   try {
     const parsed = JSON.parse(fs.readFileSync(cfg.rosterPath, 'utf8'));
     if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) roster = parsed;
   } catch { /* roster.json 缺失或坏 → 保持 null */ }
   const childPreset = typeof roster?.childPreset === 'string' ? roster.childPreset : '';
-  const currentText = readTextOrNull(cfg.patchPath);
-  const current = fingerprintOfText(currentText);
-  // loaded 兼容两种形态：字符串（只有指纹）或 { fingerprint, text }（启动快照）；
-  // 没有快照（直接调 readState 而未经 apply）或 patch 读不出 → 无法判定，给 null
-  const loadedFp = typeof loaded === 'string' ? loaded
-    : (loaded !== null && typeof loaded === 'object' && typeof loaded.fingerprint === 'string' ? loaded.fingerprint : null);
-  const loadedText = loaded !== null && typeof loaded === 'object' && typeof loaded.text === 'string' ? loaded.text : null;
-  const applied = loadedFp === null || current === null ? null : current === loadedFp;
-  const appliedIds = appliedPlanIdsOf(roster, loadedText);
-  return { configured: true, roster, childPreset, dirty: computeDirty(cfg).dirty, applied, appliedIds };
+  const current = fingerprintOf(cfg);
+  // 没有启动快照（直接调 readState 而未经 apply）或 patch 读不出 → 无法判定，给 null
+  const applied = loadedFingerprint === null || current === null ? null : current === loadedFingerprint;
+  return { configured: true, roster, childPreset, dirty: computeDirty(cfg).dirty, applied };
 }
 
 /**
@@ -297,7 +264,7 @@ async function readJsonBody(req) {
  * 每条 handler：owner 检查 → 403；非 POST → 405；抛错 → 500 { ok:false, error }。
  * 路径 /api、/plugins 被宿主保留，这里统一用 /dsh-roster/ 前缀。
  */
-export function registerRoutes(ctx, cfg, loaded = null) {
+export function registerRoutes(ctx, cfg, loadedFingerprint = null) {
   const register = (routePath, handle) => ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     auth: 'required',
@@ -323,7 +290,7 @@ export function registerRoutes(ctx, cfg, loaded = null) {
   register('/dsh-roster/read', async (req, res) => {
     sendJson(res, 200, {
       ok: true,
-      ...readState(cfg, loaded),
+      ...readState(cfg, loadedFingerprint),
       seed: seedRoster(),
       presets: await listPresetIds(ctx),
     });
@@ -402,5 +369,5 @@ export function registerRoutes(ctx, cfg, loaded = null) {
 /** 插件入口：只做配置解析与路由注册，无其他副作用；模块顶层可安全 import。 */
 export function apply(ctx, config) {
   const cfg = resolveConfig(config, profileDirOf(ctx));
-  registerRoutes(ctx, cfg, snapshotOf(cfg));
+  registerRoutes(ctx, cfg, fingerprintOf(cfg));
 }

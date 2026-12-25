@@ -169,7 +169,7 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 
 | 路由 | 请求 | 成功（200） | 失败 |
 | --- | --- | --- | --- |
-| `/dsh-roster/read` | — | `{ ok, configured, roster, dirty, applied, appliedIds, childPreset, seed, presets }` | — |
+| `/dsh-roster/read` | — | `{ ok, configured, roster, dirty, applied, childPreset, seed, presets }` | — |
 | `/dsh-roster/save` | `application/json` body `{ "roster": … }`，上限 64 KiB | `{ ok: true, changed, warnings }` | `400` 校验不过 `{ ok:false, errors, warnings }`；`400` / `413` body 非法 / 超限；`415` content-type 非 JSON |
 | `/dsh-roster/init` | `application/json` body `{ "dir": …, "force": … }`——两者都可省 | `{ ok: true, written, skipped }`——把 `roster.json`（内置示例 + `childPreset: ""`）、`cordis.template.yml` 和 `child.yml` 写进 `dir`（缺省 = `patchPath` 同目录）；已存在的文件跳过，除非 `force` | 未配置且未给 `dir` → `400 { ok:false, error }` |
 | `/dsh-roster/preflight` | — | `{ ok, dirty, errors, sessions, subagents, hasRestartCommand }` | — |
@@ -177,7 +177,7 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 | `/dsh-roster/seed` | — | `{ ok: true, seed }`——内置示例方案 | — |
 | `/dsh-roster/consume-applied` | — | `{ ok: true, appliedAt }`——读完即删 marker | — |
 
-全部路由通用：非 owner → `403`；非 POST → `405`；handler 抛错 → `500 { ok:false, error }`。未配置时 `read` 返回 `configured: false`，`roster` / `dirty` / `applied` / `appliedIds` 为 `null`，`childPreset` 为 `''`。`presets` 是可用的子智能体 preset id 列表。`applied` 是整份 patch 级（当前磁盘与宿主启动时加载的逐字节一致）；`appliedIds` 按方案判定——磁盘 roster 里该方案的 preset 块已原样出现在启动快照里的 id 列表，无法判断时为 `null`。`sessions` / `subagents` 目前恒为 `null`（没有能安全注入的计数服务），页面显示「未知」。
+全部路由通用：非 owner → `403`；非 POST → `405`；handler 抛错 → `500 { ok:false, error }`。未配置时 `read` 返回 `configured: false`，`roster` / `dirty` / `applied` 为 `null`，`childPreset` 为 `''`。`presets` 是可用的子智能体 preset id 列表。`applied` 是整份 patch 级（当前磁盘与宿主启动时加载的逐字节一致），页面据此在方案列表头显示全局状态「已应用 / 有改动待应用」。`sessions` / `subagents` 目前恒为 `null`（没有能安全注入的计数服务），页面显示「未知」。
 
 ## 首次使用
 
@@ -189,10 +189,10 @@ Host 侧（`index.js`）在宿主 webServer 上注册七条 exact POST 路由，
 
 页面注册在左侧菜单，是独立于会话的全局视图。
 
-- **左列：** 方案列表，当前项高亮，pill 按方案显示「已应用 / 待应用 / 未保存」：已应用 = 该方案定义已在宿主当前加载的配置里，待应用 = 尚未加载或被改动，未保存 = 仅在草稿里；整份配置与磁盘不一致时列表头另显示「有改动待应用」。可增删方案，也可复制方案（深拷贝角色表、规则与计划模式，紧接源方案插入，名称带「副本」，新 id 可随时改）。
-- **右侧：**「基本信息」（`id`、`name`、`order`、「计划模式」、「主 agent 规则」）、「子智能体模式」（默认「与主 agent 相同」）和角色表——`name`、`description`、`writes`、`provider`、`model`、`effort`。provider / model / effort 是可选下拉，数据来自运行中的 DSH 已配置的模型；effort 跟随所选模型。
+- **左列：** 方案列表，点击行切换右侧编辑对象（单一选中高亮）。行内只显示草稿状态：「默认」（新会话默认方案，在右侧切换）与「未保存」（该方案草稿与已保存版本不同，逐方案判断，不限于当前选中行）；列表头是整份配置的全局状态「已应用」（运行配置与磁盘一致）或「有改动待应用」（保存后尚未应用）。可增删方案，也可复制方案（深拷贝角色表、规则与计划模式，紧接源方案插入，名称带「副本」，新 id 可随时改）。
+- **右侧：**「基本信息」（`id`、`name`、`order`、「新会话默认」、「计划模式」、「主 agent 规则」）、「子智能体模式」（默认「与主 agent 相同」）和角色表——`name`、`description`、`writes`、`provider`、`model`、`effort`。provider / model / effort 是可选下拉，数据来自运行中的 DSH 已配置的模型；effort 跟随所选模型。
 - **空态：**「从示例创建 / 新建方案 / 初始化文件」三个按钮。
-- **保存 / 应用：** 位于右栏底部。「保存」校验、写 `roster.json`、跑 `gen`；校验错误原地显示，什么都不写。「应用」只在生成的 patch 已同步时可点，先预检 patch 一致性与 `restartCommand`，再弹**一个**确认框，说明改了什么、会中断什么。确认后以脱离服务进程组的方式运行 `restartCommand`；页面等服务回来后自动刷新。
+- **保存 / 应用：** 位于右栏底部。「保存」校验、写 `roster.json`、跑 `gen`；校验错误原地显示，什么都不写。「应用」只在生成的 patch 已同步、且尚未与运行配置一致时可点（已应用时禁用并提示无需应用），先预检 patch 一致性与 `restartCommand`，再弹**一个**确认框，说明改了什么、会中断什么。确认后以脱离服务进程组的方式运行 `restartCommand`；页面等服务回来后自动刷新。
 
 重启是用户动作。插件不注册任何 agent 工具，agent 永远无法触发它。
 
